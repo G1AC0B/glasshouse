@@ -377,13 +377,14 @@ async function sendCommand(action, value, btn, again) {
   if (!triggerBtn && typeof document !== 'undefined' && document.activeElement && document.activeElement.tagName === 'BUTTON') {
     triggerBtn = document.activeElement;
   }
-  if (triggerBtn) triggerBtn.classList.add('busy');
+  // A busy button blocks pointer events. Both volume controls must accept a new target.
+  const target = action === 'soundSystemVolume' ? { value } : null;
+  if (triggerBtn && !target) triggerBtn.classList.add('busy');
   // The remote on its own: a short buzz on a press, where the phone has one (Android; iOS has none).
   if (remoteView && triggerBtn && !again && navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
   setBusy(true, 'tx');
   // Keep the destination through intermediate reports, up to the CEC
   // controller's 30 s deadline. A newer drag owns its own response.
-  const target = action === 'soundSystemVolume' ? { value } : null;
   if (target) {
     setLease(action, target, 30000);
     syncVolumeProgress();
@@ -425,7 +426,7 @@ async function sendCommand(action, value, btn, again) {
     setTimeout(tick, 0);
   } finally {
     if (target) syncVolumeProgress();
-    if (triggerBtn) triggerBtn.classList.remove('busy');
+    if (triggerBtn && !target) triggerBtn.classList.remove('busy');
     if (action === 'soundOutput') volSettleUntil = 0;
     setBusy(false);
   }
@@ -580,12 +581,10 @@ function initBacklightSlider() {
 let volDragging = false;
 let volActive = false;
 
-// Keep the last reading ready so the marker appears on release, before the next poll.
-function syncVolumeProgress(level) {
+function syncVolumeProgress() {
   const pending = getLease('soundSystemVolume');
   for (const el of [q('vol-wrap'), q('hdr-vol')]) {
     if (!el) continue;
-    if (typeof level === 'number') el.style.setProperty('--reported-volume', level + '%');
     el.setAttribute('aria-busy', String(!!pending && !pending.confirmed));
   }
 }
