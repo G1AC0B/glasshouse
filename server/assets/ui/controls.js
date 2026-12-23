@@ -381,6 +381,10 @@ async function sendCommand(action, value, btn, again) {
   // The remote on its own: a short buzz on a press, where the phone has one (Android; iOS has none).
   if (remoteView && triggerBtn && !again && navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
   setBusy(true, 'tx');
+  // Keep the destination through intermediate reports, up to the CEC
+  // controller's 30 s deadline. A newer drag owns its own response.
+  const target = action === 'soundSystemVolume' ? { value } : null;
+  if (target) setLease(action, target, 30000);
   applyOptimistic(action, value);
   try {
     const r = await fetch(api('/api/control'), {
@@ -389,13 +393,19 @@ async function sendCommand(action, value, btn, again) {
     });
     setBusy(true, 'rx');
     const j = await r.json();
-    // A newer slider destination owns the pending adjustment and its result.
-    if (action === 'soundSystemVolume' && j.reason === 'superseded') return j;
+    if (target && getLease(action) !== target) return j;
+    if (target && j.reason === 'superseded') {
+      clearLease(action);
+      setTimeout(tick, 0);
+      return j;
+    }
     if (!j.ok) {
       clearLease(action);
       showErr(j.error || t('common.actionFailed', 'Action failed'));
       setTimeout(tick, 0);
     } else {
+      // A stats request started before the reply can still carry the old level.
+      if (target) setLease(action, { value, confirmed: true });
       clearErr();
     }
     // The one signal info button: lit while LG's overlay is up.
@@ -406,6 +416,7 @@ async function sendCommand(action, value, btn, again) {
     if (!again) setTimeout(tick, 320);
     return j;
   } catch (e) {
+    if (target && getLease(action) !== target) return;
     clearLease(action);
     showErr(e.message);
     setTimeout(tick, 0);
@@ -632,7 +643,6 @@ function initVolSlider() {
     wrap.classList.remove('dragging');
     try { wrap.releasePointerCapture(e.pointerId); } catch (err) {}
     const val = setVolFromPointer(e);
-    setLease('volume', val);
     volDragging = false;
     await submitVolume(val);
   }
@@ -656,35 +666,13 @@ function initVolSlider() {
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') step = -1;
     else if (e.key === 'PageUp') step = 10;
     else if (e.key === 'PageDown') step = -10;
-    else if (e.key === 'Home') {
-      e.preventDefault();
-      slider.value = 0;
-      if (q('vol-fill')) q('vol-fill').style.width = '0%';
-      if (q('vol')) q('vol').textContent = 0;
-      wrap.classList.remove('muted');
-      muted = false;
-      if (q('mute')) q('mute').classList.remove('on');
-      setLease('volume', 0);
-      await submitVolume(0);
-      return;
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      slider.value = 100;
-      if (q('vol-fill')) q('vol-fill').style.width = '100%';
-      if (q('vol')) q('vol').textContent = 100;
-      wrap.classList.remove('muted');
-      muted = false;
-      if (q('mute')) q('mute').classList.remove('on');
-      setLease('volume', 100);
-      await submitVolume(100);
-      return;
-    }
+    else if (e.key === 'Home') step = -100;
+    else if (e.key === 'End') step = 100;
     if (step !== 0) {
       e.preventDefault();
       const current = Number(slider.value) || 0;
       const next = Math.max(0, Math.min(100, current + step));
       applyLiveVolume(next);
-      setLease('volume', next);
       await submitVolume(next);
     }
   });
@@ -721,7 +709,6 @@ function initVolSlider() {
         hdrVol.classList.remove('dragging');
         try { hdrVol.releasePointerCapture(e.pointerId); } catch (err) {}
         const val = applyLiveVolume(hdrPct(e));
-        setLease('volume', val);
         volDragging = false;
         await submitVolume(val);
       } else {
@@ -749,7 +736,6 @@ function initVolSlider() {
         const step = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? 1 : -1;
         const next = Math.max(0, Math.min(100, (Number(slider.value) || 0) + step));
         applyLiveVolume(next);
-        setLease('volume', next);
         await submitVolume(next);
       }
     });
