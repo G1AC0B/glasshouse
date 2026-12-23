@@ -622,6 +622,7 @@ async function tick() {
       const target = system !== null && d.sound_system_control === 'target';
       const pending = getLease('soundSystemVolume');
       if (pending && (!target || (pending.confirmed && system === pending.value))) clearLease('soundSystemVolume');
+      syncVolumeProgress(target ? system : null);
       const v = system === null ? (getLease('volume', d.volume) ?? d.volume ?? 0)
         : target && pending ? pending.value : system;
       // The server says how the volume can be changed: set, stepped (a

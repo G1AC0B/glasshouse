@@ -384,7 +384,10 @@ async function sendCommand(action, value, btn, again) {
   // Keep the destination through intermediate reports, up to the CEC
   // controller's 30 s deadline. A newer drag owns its own response.
   const target = action === 'soundSystemVolume' ? { value } : null;
-  if (target) setLease(action, target, 30000);
+  if (target) {
+    setLease(action, target, 30000);
+    syncVolumeProgress();
+  }
   applyOptimistic(action, value);
   try {
     const r = await fetch(api('/api/control'), {
@@ -421,6 +424,7 @@ async function sendCommand(action, value, btn, again) {
     showErr(e.message);
     setTimeout(tick, 0);
   } finally {
+    if (target) syncVolumeProgress();
     if (triggerBtn) triggerBtn.classList.remove('busy');
     if (action === 'soundOutput') volSettleUntil = 0;
     setBusy(false);
@@ -575,6 +579,17 @@ function initBacklightSlider() {
 
 let volDragging = false;
 let volActive = false;
+
+// Keep the last reading ready so the marker appears on release, before the next poll.
+function syncVolumeProgress(level) {
+  const pending = getLease('soundSystemVolume');
+  for (const el of [q('vol-wrap'), q('hdr-vol')]) {
+    if (!el) continue;
+    if (typeof level === 'number') el.style.setProperty('--reported-volume', level + '%');
+    el.setAttribute('aria-busy', String(!!pending && !pending.confirmed));
+  }
+}
+
 // While a sound output change settles: the server answers once the TV has
 // moved the sound over, and until then the volume and mute may be refused.
 // The time limit only covers an answer that never comes.

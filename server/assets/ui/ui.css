@@ -564,6 +564,17 @@ html.nav-hidden body.nav-open{overflow:hidden}
   background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--w25) calc(10% - 1px) 10%)}
 /* The fill's edge, a line a hand can find at any level, 0 included. */
 .vol-fill{box-shadow:2px 0 0 var(--w100)}
+/* The fill stays at the requested level. The dot follows the receiver. */
+.vol-wrap[aria-busy=true]::after,.hdr-vol[aria-busy=true]::after{
+  content:'';position:absolute;pointer-events:none;top:50%;left:clamp(7px,var(--reported-volume),100% - 7px);
+  width:8px;height:8px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 2px var(--w100);
+  transform:translate(-50%,-50%);
+}
+.hdr-vol[aria-busy=true]::after{top:auto;bottom:4px;width:5px;height:5px;left:clamp(14px,var(--reported-volume),100% - 14px);background:var(--w100);box-shadow:none}
+@media (prefers-reduced-motion:no-preference){
+  .vol-wrap[aria-busy=true]::after,.hdr-vol[aria-busy=true]::after{transition:left .28s ease-out;animation:volume-pulse .85s ease-in-out infinite alternate}
+}
+@keyframes volume-pulse{to{opacity:.5}}
 .vol-wrap.muted .vol-fill{opacity:.35}
 .vol-wrap.dragging .vol-fill{transition:none}
 .vol-wrap input[type=range]{

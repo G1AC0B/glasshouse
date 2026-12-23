@@ -13,7 +13,7 @@ var now = 1, nodes = {}, replies = [], errors = [];
 function noop() {}
 function q(id) {
   if (!nodes[id]) nodes[id] = {
-    style: {}, classList: {add: noop, remove: noop, toggle: noop}, setAttribute: noop,
+    style: {setProperty: function (key, value) { this[key] = value; }}, classList: {add: noop, remove: noop, toggle: noop}, setAttribute: function (key, value) { this[key] = value; },
     querySelectorAll: function () { return []; },
     addEventListener: function (event, fn) { this[event] = fn; },
     getBoundingClientRect: function () { return {left: 0, width: 100}; }
@@ -44,39 +44,55 @@ function report(level, expected, mode) {
   assert.strictEqual(q('vol-fill').style.width, expected + '%');
   assert.strictEqual(q('hdr-vol-val').textContent, String(expected));
 }
+function marker(level) {
+  ['vol-wrap', 'hdr-vol'].forEach(function (id) {
+    assert.strictEqual(q(id)['aria-busy'], String(level !== undefined));
+    if (level !== undefined) assert.strictEqual(q(id).style['--reported-volume'], level + '%');
+  });
+}
 function choose(value) {
   var e = {button: 0, clientX: value};
   q('vol-wrap').pointerdown(e);
   return q('vol-wrap').pointerup(e);
 }
 report(20, 20);
+marker();
 var first = choose(30);
+marker(20);
 now += 5000;
-[21, 22, 23, 24, 25, 28].forEach(function (n) { report(n, 30); });
+[21, 22, 23, 24, 25, 28].forEach(function (n) { report(n, 30); marker(n); });
 var next = choose(26);
 replies.shift()({ok: false, reason: 'superseded'});
 first.then(function () {
+  marker(28);
   report(27, 26);
+  marker(27);
   replies.shift()({ok: true});
   return next;
 }).then(function () {
+  marker();
   report(27, 26);
+  marker();
   report(26, 26);
   report(25, 25);
   assert.deepStrictEqual(errors, []);
   var failed = choose(0);
   report(22, 0);
+  marker(22);
   replies.shift()({ok: false, reason: 'remote-key'});
   return failed;
 }).then(function () {
+  marker();
   report(21, 21);
   var offline = choose(30);
   replies.shift()(null);
   return offline;
 }).then(function () {
+  marker();
   report(22, 22);
   var lost = choose(30);
   report(undefined, 8, 'none');
+  marker();
   replies.shift()({ok: true});
   return lost;
 }).then(function () {
@@ -84,6 +100,7 @@ first.then(function () {
   var expired = choose(30);
   now += 31000;
   report(25, 25);
+  marker();
   replies.shift()({ok: true});
   return expired;
 }).then(function () {
