@@ -119,6 +119,7 @@ var appUpdateMode = null;
 var lunaUrgent = null;
 var clearLunaCache = function () {};
 var config = {};
+var setSoundSystemTarget = null;
 /** @type {typeof import('./telemetry')} */
 var telemetry = null;
 /** @type {typeof import('./oled')} */
@@ -548,6 +549,9 @@ function doControl(action, value, cb, verifyRouting) {
   };
 
   switch (action) {
+    case 'soundSystemVolume':
+      if (!setSoundSystemTarget) return cb({ok: false});
+      return setSoundSystemTarget(value, cb);
     case 'volume':
       return luna('com.webos.audio/setVolume',
                   { volume: Math.max(0, Math.min(100, toInt(value, 10))) },
@@ -1911,6 +1915,7 @@ function init(opts) {
   if (opts.lunaUrgent) lunaUrgent = opts.lunaUrgent;
   if (opts.clearLunaCache) clearLunaCache = opts.clearLunaCache;
   if (opts.config) config = opts.config;
+  setSoundSystemTarget = opts.setSoundSystemTarget || null;
   if (opts.guideSwapped) guideSwappedFn = opts.guideSwapped;
   if (opts.writeSettings) writeSettingsFn = opts.writeSettings;
   if (opts.pointerChanged) pointerChangedFn = opts.pointerChanged;

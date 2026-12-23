@@ -453,6 +453,15 @@ settings.
 
 Color assignments are kept with the other keys in `/var/lib/tvweb/remotekeys.json`, included in settings backups and retained by the updater. While a color is assigned, the existing remote-button worker reads the physical key and the server launches the saved app or input. No native library, LG mapping or filter chain is changed. The original key still reaches LG and the foreground app. **As LG has it** removes that shortcut; `tvwebctl restore-keys` clears all shortcuts and releases the reader when no other feature needs it.
 
+### Native CEC volume
+
+With `nativeCec` enabled and the sound system's volume selected on ARC,
+Glasshouse runs the separately installed `/var/lib/tvweb/bin/cecvolume`.
+It monitors `/dev/cec0` and requests the audio status. The additional
+`adaptiveCecVolume` option lets the web slider send volume keys when
+controls are enabled. Learned movements last for one ARC session.
+Remove both settings, restart and delete the helper to uninstall it.
+
 ### Sonos soundbars
 
 Pairing saves the soundbar's private IPv4 address and device identity in

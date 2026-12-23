@@ -303,6 +303,8 @@ function init(opts) {
   resettimeModule = opts.resettime || null;
   remoteBatteryModule = opts.remoteBattery || null;
   homeModule = opts.home || null;
+  soundSystemMutedFn = opts.soundSystemMuted || function () { return false; };
+  soundSystemControlFn = opts.soundSystemControl || function () { return null; };
   soundSystemLevelFn = typeof opts.soundSystemLevel === 'function' ? opts.soundSystemLevel : function () { return -1; };
   onSiliconInfoFn = typeof opts.onSiliconInfo === 'function' ? opts.onSiliconInfo : null;
   siliconTries = typeof opts.siliconInfoTries === 'number' ? opts.siliconInfoTries : SILICON_INFO_TRIES;
@@ -2479,6 +2481,8 @@ function readAlwaysOnAndDisplayStats(out, done) {
 
 // A sound system's own level over ARC, where Show the sound system's volume
 // follows it (lib/speakerbar.js); -1 where it does not.
+var soundSystemMutedFn = function () { return false; };
+var soundSystemControlFn = function () { return null; };
 var soundSystemLevelFn = function () { return -1; };
 
 function readSoundAndMediaStats(out, done) {
@@ -2502,6 +2506,11 @@ function readSoundAndMediaStats(out, done) {
       // TV's, which is what setVolume sets.
       var system = soundSystemLevelFn();
       if (system >= 0) out.sound_system_volume = system;
+      var control = soundSystemControlFn();
+      if (control) {
+        out.sound_system_control = control;
+        if (system >= 0) out.sound_system_muted = soundSystemMutedFn();
+      }
       lunaCachedFn('com.webos.service.settings/getSystemSettings',
         { category: 'sound', keys: ['soundOutput', 'soundMode'] }, 15000,
         function (snd) {

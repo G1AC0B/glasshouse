@@ -5578,6 +5578,90 @@ Measured on 12 December 2026 on an OLED77C64LA with a Sonos Beam on eARC.
   as its parameters, was answered in 40 to 100 ms, thirty in a row while a
   volume key was held, and the bar followed the level.
 
+## ARC volume through /dev/cec0 (OLED65C14LB, webOS 6.5.3-47, Bose Soundbar 700)
+
+On firmware 03.53.45 the C1 has no `/var/log/cecmessages` and EIM has no
+`getArcVolume` method. The AArch64 kernel 4.4.84-229.kcl4tv.6 exposes
+`lg1k-cec` at `/dev/cec0` (capabilities `0x0f`, four logical address slots).
+With EIM still using the adapter, a second read-only handle accepted
+`CEC_S_MODE` with `CEC_MODE_MONITOR` (`0xe0`), confirmed by `CEC_G_MODE`.
+
+In a 20-second passive capture, three volume-up presses and three down
+produced `05 44 41` and `05 44 42` with `05 45` releases. The soundbar's
+`50 7A` reports gave levels 32, 33, 34, 33, 32 and 31. Some reports arrived
+after the next press. Two mute presses (`05 44 43`) gave `50 7A 9F` and
+`50 7A 1F`, both level 31.
+
+With Bose Advanced CEC set to Option 2 and the bar awake, two
+`Give Audio Status` requests (`05 71`) half a second
+apart both returned `50 7A 0E` (14, unmuted) without a key press.
+`Set Audio Volume Level` to 13 (`05 73 0D`) transmitted successfully but no
+status reply arrived within 1.5 s (`tx=0x01`, `rx=0x02`). A third `05 71`
+half a second later still returned 14. No Feature Abort was observed.
+With the default setting, both initial reads returned 28. The request for
+27 (`05 73 1B`) also timed out waiting for a reply, and the next read
+still returned 28 (`50 7A 1C`).
+
+With a separate monitor handle, three consecutive volume-down press and
+release pairs took 685 ms to send. From the start of the burst the bar
+reported 26 at 812 ms and 25 at 1332 ms, skipping 27. Two reads confirmed
+25 and three individual steps restored 28. A reader waiting for one report
+per press would miss the first step.
+
+With one release at the end, three volume-down messages about 95 ms
+apart moved the level from 27 to 26. At a requested 200 ms interval,
+three moved it from 30 to 28 and six from 30 to 22. In the six-message
+run the bar reported 25 at 1028 ms, before the last press, and 22 at
+1527 ms, 336 ms after release. Two reads confirmed 22.
+
+At the same requested interval, eight messages moved the level from 32
+to 16. The bar reported 27 at 1016 ms, 22 at 1571 ms and 16 at 2027 ms.
+The release went out at 1638 ms. Two reads confirmed 16. The last report
+before release was six points above the final level. The timestamps show
+when the TV received each report, not when the bar changed volume.
+
+Repeating the eight-message run from 37 gave the same changes relative to
+the starting level: 32 at 1018 ms, 27 at 1570 ms and 21 at 2026 ms.
+Release was at 1637 ms and two reads confirmed 21. Both runs used volume
+down on the same soundbar.
+
+Seven volume-down messages at the same requested interval moved the level
+from 21 to 11. The bar reported 16 at 1036 ms and 11 at 1538 ms, with
+release at 1350 ms. Two reads confirmed 11.
+
+Six messages at a requested 240 ms interval also moved the level from
+21 to 11, with reports of 16 at 1015 ms and 11 at 1525 ms. The time
+from the first press to release was 1257.9 ms, compared with 1258.3 ms
+for seven messages at 200 ms. Six messages at 200 ms moved only eight
+points. Hold duration predicted the change better than message count
+in these runs.
+
+Five messages at 300 ms gave the same 21 to 11 change. The first press
+to release took 1257.5 ms. The bar reported 16 at 1069 ms and 11 at
+1518 ms, confirmed by two reads.
+
+Starting at 11 with the same five presses, a `05 71` request after the
+third press (748 ms) gave no earlier report. The first report was 5 at
+1070 ms, then 1 at 1620 ms, confirmed twice. The timing alone cannot
+distinguish a reply from an unsolicited report.
+
+Starting at 21 as in the run without a query, sending `05 71` after the
+second press (448 ms) also gave no earlier reading. The bar reported 16
+at 1096 ms and 11 at 1522 ms. The first report followed the fourth press
+by 92 ms in both runs. Two subsequent reads confirmed 11.
+
+The monitor also saw `05 73 1B` leave the TV at 91 ms. It saw neither
+`Report Audio Status` nor `Feature Abort` from the bar in the next 2.2 s.
+Two subsequent reads still returned 28.
+
+Both Option 2 and the default setting gave the same results for four
+queries. The soundbar replied to `Get CEC Version` with `50 9E 05` (CEC 1.4).
+`Give Features` timed out. Its physical address report was `5F 84 20 00 05`
+(2.0.0.0, audio system) and its vendor ID was `08 DF 1F`.
+The TV's adapter reported CEC 1.4 and a single logical address, 0,
+through `CEC_ADAP_G_LOG_ADDRS`. The bar answered `Give System Audio Mode
+Status` (`05 7D`) with `50 7E 01` (on).
+
 ## A volume key without the CEC log (OLED55G19LA, webOS 6.5.3, Sonos Arc)
 
 Reported in issue #2397, with the Arc on eARC.

@@ -606,6 +606,10 @@ function initVolSlider() {
   const slider = q('vol-slider');
   if (!wrap || !slider) return;
 
+  function submitVolume(value) {
+    return sendCommand(slider.volumeAction || 'volume', value);
+  }
+
   wrap.addEventListener('pointerdown', e => {
     if (e.button !== 0 || slider.disabled) return;
     volActive = true;
@@ -628,7 +632,7 @@ function initVolSlider() {
     const val = setVolFromPointer(e);
     setLease('volume', val);
     volDragging = false;
-    await sendCommand('volume', val);
+    await submitVolume(val);
   }
 
   function cancelVol(e) {
@@ -659,7 +663,7 @@ function initVolSlider() {
       muted = false;
       if (q('mute')) q('mute').classList.remove('on');
       setLease('volume', 0);
-      await sendCommand('volume', 0);
+      await submitVolume(0);
       return;
     } else if (e.key === 'End') {
       e.preventDefault();
@@ -670,7 +674,7 @@ function initVolSlider() {
       muted = false;
       if (q('mute')) q('mute').classList.remove('on');
       setLease('volume', 100);
-      await sendCommand('volume', 100);
+      await submitVolume(100);
       return;
     }
     if (step !== 0) {
@@ -679,7 +683,7 @@ function initVolSlider() {
       const next = Math.max(0, Math.min(100, current + step));
       applyLiveVolume(next);
       setLease('volume', next);
-      await sendCommand('volume', next);
+      await submitVolume(next);
     }
   });
 
@@ -717,7 +721,7 @@ function initVolSlider() {
         const val = applyLiveVolume(hdrPct(e));
         setLease('volume', val);
         volDragging = false;
-        await sendCommand('volume', val);
+        await submitVolume(val);
       } else {
         await sendCommand('mute', !muted);
       }
@@ -744,7 +748,7 @@ function initVolSlider() {
         const next = Math.max(0, Math.min(100, (Number(slider.value) || 0) + step));
         applyLiveVolume(next);
         setLease('volume', next);
-        await sendCommand('volume', next);
+        await submitVolume(next);
       }
     });
   }

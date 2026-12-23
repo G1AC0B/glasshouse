@@ -56,9 +56,22 @@ On supported TVs, the Dial and Slim bar show the **WOW Orchestra** badge when LG
 
 ### Show the sound system's volume
 
-With a receiver or soundbar on HDMI ARC or eARC, the TV's own volume bar can keep showing the level the sound system first reported. **Show the sound system's volume** shows its real level in the TV's volume bar instead, as it changes, whichever remote changes it. It takes effect only while the TV's sound goes out over ARC, and only where the sound system reports its volume to the TV. Some TVs, among them those on webOS 4 and 5, keep no record of those reports, and there the setting is offered only with a [Sonos soundbar connected](#with-a-sonos-soundbar). Between its reports, the TV's own volume buttons move the level by the sound system's step, which Glasshouse learns, such as half a level on a Denon receiver.
+With a receiver or soundbar on HDMI ARC or eARC, the TV's own volume bar can keep showing the level the sound system first reported. **Show the sound system's volume** shows its real level in the TV's volume bar instead, as it changes, whichever remote changes it. It takes effect only while the TV's sound goes out over ARC, and only where the sound system reports its volume to the TV. Some TVs, among them those on webOS 4 and 5, keep no record of those reports, and there the setting is offered with a [Sonos soundbar connected](#with-a-sonos-soundbar) or the optional native reader. Between its reports, the TV's own volume buttons move the level by the sound system's step, which Glasshouse learns, such as half a level on a Denon receiver.
 
 On webOS 11, where Glasshouse cannot draw in the TV's volume bar, the level is shown in a bar of Glasshouse's own at the right edge instead, with a speaker icon that is crossed while the sound system is muted. The TV's own volume bar and mute icon are hidden once the sound system reports its level and a volume button has been pressed, for as long as the sound goes out over ARC, and come back when it no longer does or the setting is switched off. A sound system that never reports its level leaves the TV's own bar as it is, and so does a TV that keeps no record of its volume buttons being sent to the sound system, as with an LG SC9S soundbar. A press of another key while the bar is up closes it, and the arrows, **OK** and **Back** are passed on to what is on the screen; other keys are not. Once Glasshouse has learned the sound system's step, after four presses, each press is shown at once rather than when the sound system reports it; while a key is held, the sound system's later reports do not take the bar back, and its last one is shown once the key is let go.
+
+#### With a Linux CEC adapter (experimental)
+
+The [optional native reader](../development/native-cec.md) can read the
+initial level and follow changes on TVs without LG's message log. With
+`nativeCec` enabled and the helper installed, turn on **Show the sound
+system's volume** here. The web dashboard shows step buttons.
+
+An additional file setting, `adaptiveCecVolume`, offers a web slider once
+the receiver answers and is unmuted. It sends relative keys and checks the
+result. A decrease can overshoot. An increase uses single presses. A remote
+volume key, a change of output or missing feedback stops the adjustment.
+A new target replaces the previous one after the current movement.
 
 #### With a Sonos soundbar
 

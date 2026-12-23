@@ -20,6 +20,8 @@ var ARC_OUTPUTS = ['external_arc', 'external_arc_sound_mode_sync'];
 
 var cecVolumeLib = null;  // lib/cecvolume.js
 var sonosVolumeLib = null; // lib/sonosvolume.js
+/** @type {typeof import('./cecdevice')} */
+var device = null;
 var source = null;        // the one of them the levels come from while running
 var SubscriptionCtor = null; // luna.Subscription
 /** @type {function(number, boolean=, boolean=): void} */
@@ -48,16 +50,17 @@ function clearLevel() {
 }
 
 /*
- * The CEC log wherever the TV keeps one, as it has every change. It may be
+ * The native reader is opt-in. Otherwise use the CEC log, which may be
  * written only after the server starts, so a Sonos is asked only until then.
  */
 function pickSource() {
+  if (device && device.available()) return device;
   return sonosVolumeLib && sonosVolumeLib.target() && !cecVolumeLib.hasLog() ? sonosVolumeLib : cecVolumeLib;
 }
 
 function startSource() {
   source = pickSource();
-  if (source === sonosVolumeLib) {
+  if (source === sonosVolumeLib || source === device) {
     if (arc) source.start({ onLevel: onReport });
     return;
   }
@@ -83,7 +86,7 @@ function onReport(r) {
   lastLevel = r.level;
   // The level as it was before any key: known to the bar, so that the first key's bar is not LG's.
   if (r.quiet) return setLevelFn(r.level, r.muted, true);
-  if (r.muted) return mutedFn(r.level, source === sonosVolumeLib);
+  if (r.muted) return mutedFn(r.level, source === sonosVolumeLib || source === device);
   setLevelFn(r.level);
 }
 
@@ -92,8 +95,8 @@ function setArc(now) {
   arc = now;
   if (!now) lastLevel = -1;
   if (was === now) return;
-  // The Sonos source runs only over ARC: the TV's keys are not the soundbar's otherwise.
-  if (running && source === sonosVolumeLib) {
+  // Never send receiver commands while another output is selected.
+  if (running && source && (source === sonosVolumeLib || source === device)) {
     if (now) source.start({ onLevel: onReport });
     else source.stop();
   }
@@ -126,6 +129,7 @@ function init(opts) {
   stop();
   cecVolumeLib = opts.cecVolume || null;
   sonosVolumeLib = opts.sonosVolume || null;
+  device = opts.device || null;
   SubscriptionCtor = opts.subscription || null;
   setLevelFn = typeof opts.setLevel === 'function' ? opts.setLevel : function () {};
   enabledFn = typeof opts.enabled === 'function' ? opts.enabled : function () { return false; };
@@ -193,10 +197,26 @@ function level() {
 
 // Whether volume keys are known to reach the source: a Sonos is read only after one.
 function keySeen() {
-  return !!source && (source === sonosVolumeLib || cecVolumeLib.keySeen());
+  return !!source && (source === sonosVolumeLib || source.keySeen());
+}
+
+function deviceControl() {
+  if (!running || !arc || !device || source !== device) return null;
+  return canSetTarget() ? 'target' : 'steps';
+}
+
+function canSetTarget() {
+  return !!device && source === device && level() >= 0 && enabledFn() && device.available() && device.canSet();
+}
+
+function setTarget(value, done) {
+  if (!canSetTarget()) return done({ok: false});
+  device.setVolume(value, done);
 }
 
 module.exports = {
+  deviceControl: deviceControl,
+  setTarget: setTarget,
   init: init,
   keySeen: keySeen,
   level: level,
