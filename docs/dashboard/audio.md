@@ -62,16 +62,9 @@ On webOS 11, where Glasshouse cannot draw in the TV's volume bar, the level is s
 
 #### With a Linux CEC adapter (experimental)
 
-The [optional native reader](../development/native-cec.md) can read the
-initial level and follow changes on TVs without LG's message log. With
-`nativeCec` enabled and the helper installed, turn on **Show the sound
-system's volume** here. The web dashboard shows step buttons.
+The [optional native reader](../development/native-cec.md) can read the initial level and follow changes on TVs without LG's message log. With `nativeCec` enabled and the helper installed, turn on **Show the sound system's volume** here. The web dashboard shows step buttons.
 
-An additional file setting, `adaptiveCecVolume`, offers a web slider once
-the receiver answers and is unmuted. It sends relative keys and checks the
-result. A decrease can overshoot. An increase uses single presses. A remote
-volume key, a change of output or missing feedback stops the adjustment.
-A new target replaces the previous one after the current movement.
+An additional file setting, `adaptiveCecVolume`, offers a web slider once the receiver answers and is unmuted. It sends relative keys and checks the result. A decrease can overshoot. An increase uses single presses. A remote volume key, a change of output or missing feedback stops the adjustment. A new target replaces the previous one after the current movement.
 
 #### With a Sonos soundbar
 
