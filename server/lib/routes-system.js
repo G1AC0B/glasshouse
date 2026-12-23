@@ -753,6 +753,11 @@ function handleRemotesAndSystemRoute(req, res, u, pathname, readOnly) {
           send(res, r && r.ok ? 200 : 400, JSON.stringify(r));
         });
       }
+      if (body && body.adaptiveCecVolume !== undefined) {
+        return remoteKeysModule.setAdaptiveVolume(body.adaptiveCecVolume, function (r) {
+          send(res, r && r.ok ? 200 : 400, JSON.stringify(r));
+        });
+      }
       if (body && body.speakerVolumeBar !== undefined) {
         return remoteKeysModule.setSpeakerVolumeBar(body.speakerVolumeBar, function (r) {
           send(res, r && r.ok ? 200 : 400, JSON.stringify(r));

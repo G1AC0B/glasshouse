@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
@@ -95,14 +96,21 @@ static int press(int fd, int mon, unsigned char cmd, uint64_t *own, uint64_t *re
     return event(ok ? 'D' : 'E', 0);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     /* A lost stdout reader during a hold must not prevent release. */
     signal(SIGPIPE, SIG_IGN);
     int mon = open("/dev/cec0", O_RDONLY | O_NONBLOCK);
-    int fd = open("/dev/cec0", O_RDWR);
+    struct cec_caps caps = {0};
     uint32_t mode = CEC_MODE_MONITOR;
     uint64_t own = 0, reply_ts = 0;
-    if (mon < 0 || fd < 0 || ioctl(mon, CEC_S_MODE, &mode)) return 1;
+    if (mon < 0 || ioctl(mon, CEC_S_MODE, &mode)) return 1;
+    int fd = -1;
+    if (!ioctl(mon, CEC_ADAP_G_CAPS, &caps) && (caps.capabilities & CEC_CAP_TRANSMIT))
+        fd = open("/dev/cec0", O_RDWR);
+    /* Check both handles without putting any frames on the bus. */
+    if (argc == 2 && !strcmp(argv[1], "--probe"))
+        return write(1, fd < 0 ? "R" : "W", 1) == 1 ? 0 : 1;
+    if (argc != 1) return 1;
     for (;;) {
         struct pollfd fds[] = {{0, POLLIN, 0}, {mon, POLLIN, 0}};
         if (poll(fds, 2, -1) < 0 || (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))) return 1;
@@ -111,6 +119,7 @@ int main(void) {
         if (!fds[0].revents) continue;
         unsigned char cmd;
         if (read(0, &cmd, 1) != 1) return 0;
+        if (fd < 0) return 1;
         if (cmd == '?') {
             if (query(fd, &reply_ts)) return 1;
         } else if (cmd == '+' || cmd == '-' || cmd == '3' || cmd == '6' || cmd == '7' || cmd == '8') {

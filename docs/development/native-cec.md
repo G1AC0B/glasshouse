@@ -1,16 +1,18 @@
 # Experimental Linux CEC reader
 
-The optional helper needs a Linux CEC adapter at `/dev/cec0` with monitor mode. It uses two non-exclusive handles and leaves LG's logical addresses, physical address and follower alone. It assumes TV address 0 and audio system address 5. The probes ran on a C1 with an AArch64 kernel.
+The optional helper needs a Linux CEC adapter at `/dev/cec0` with monitor mode. It uses a read-only monitor and, where supported, a separate non-exclusive initiator and leaves LG's logical addresses, physical address and follower alone. It assumes TV address 0 and audio system address 5. The probes ran on a C1 with an AArch64 kernel.
 
 The Homebrew Channel IPK includes `bin/cecvolume`, a static 32-bit ARM executable. The TV kernel must support 32-bit ARM programs and CEC ioctls. The build checks that the ioctl numbers match the AArch64 probes. A matching number alone does not establish that the driver accepts a 32-bit caller.
 
-Set `"nativeCec": true` in the TV's existing `/var/lib/tvweb/config.json`, restart Glasshouse and enable **Show the sound system's volume** under **Audio**. This explicitly selects the adapter over the log or Sonos. The helper requests the level on entering ARC and then listens for changes. The same code as for the LG log estimates levels between reports. First verify the displayed volume and mute with the usual remote.
+Glasshouse runs `bin/cecvolume --probe` when the helper and device exist. The probe opens the monitor, checks transmit support and tries to open an initiator without sending a frame. It returns `R` for monitoring alone or `W` for both. Glasshouse caches a successful probe until the helper fails or a path disappears. It checks for a late device or LG log every ten seconds and waits a minute before retrying a failed probe.
 
-To try the web slider, also set `"adaptiveCecVolume": true` and restart. The controller checks the receiver’s replies before and after each movement. An estimated level on the bar never triggers a press. Start with a small decrease. A hold can move farther than requested. Keep the remote handy. The target is approximate and commands take time. Upward changes use individual taps. Removing the two keys and restarting restores the original source selection.
+Turn on **Show the sound system's volume** under **Audio**. Glasshouse prefers the LG log, then the monitor, then a paired Sonos. When following the monitor over ARC, Glasshouse requests the initial level if the adapter can transmit. Otherwise the first audio status report supplies the level. The same code estimates levels between reports for both CEC sources. Check the displayed volume and mute with the usual remote.
+
+**Adaptive volume slider (experimental)** requires a writable adapter. On a TV with a log, the log still supplies the displayed level and the helper checks movements independently. An estimated level on the bar never triggers a press. Start with a small decrease and keep the remote handy. A hold can move farther than requested. Upward changes use individual taps.
 
 ## Deploying from source
 
-For an SSH deployment without the packaged helper, run these commands from the checkout root after deploying the server. Replace `TV` with the TV's address. The temporary filename lets a running reader finish with the old binary. Restart Glasshouse after configuring the reader.
+For an SSH deployment without the packaged helper, run these commands from the checkout root after deploying the server. Replace `TV` with the TV's address. The temporary filename lets a running reader finish with the old binary. Reopen the Audio tab once Glasshouse detects the helper.
 
 ```sh
 python3 -m pip install ziglang==0.14.1

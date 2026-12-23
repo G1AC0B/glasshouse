@@ -824,7 +824,7 @@ screenshots.init({
   onChange: remoteKeys.screenshotsChanged
 });
 cecDevice.init({
-  enabled: function () { return !CLI_MODE && CONFIG.nativeCec === true; },
+  changed: function () { remoteKeys.soundSystemChanged(); },
   writable: function () { return CONFIG.allowControl && CONFIG.adaptiveCecVolume === true; }
 });
 remoteKeys.init({ cecLog: function () { return cecVolume.hasLog() || cecDevice.available(); }, sonosPaired: function () { return !!pairedSonos(); }, muteDim: function () { return CONFIG.muteDim === true; }, screenshots: function () { return screenshots.isEnabled(); }, detectRemotes: detectRemotes, pairedRemote: remoteDetect.pairedRemote, luna: luna, addons: addons, subscription: lunaTransport.Subscription, services: servicesModule, inputNames: telemetry.inputNameMap, stateDir: __dirname,
@@ -886,6 +886,13 @@ remoteKeys.init({ cecLog: function () { return cecVolume.hasLog() || cecDevice.a
   onSettingsBarKey: function () { settingsBar.poke(); },
   // The receiver's volume bar switched on or off on the Audio tab.
   speakerBarChanged: function () { speakerBar.refresh(); },
+  adaptiveVolume: function () { return cecDevice.canTransmit() ? CONFIG.adaptiveCecVolume === true : null; },
+  saveAdaptiveVolume: function (on, done) {
+    routes.writeSettings({ adaptiveCecVolume: on }, function (err) {
+      if (!err) CONFIG.adaptiveCecVolume = on;
+      done(err);
+    });
+  },
   speakerOverlay: function (level, cb) { volumeOverlay.show(level, false, cb); },
   // Home Assistant voice: offered where it can work, and the microphone kept on while a key is set to it.
   haVoiceAvailable: function () { return haVoice.available(); },
@@ -915,6 +922,7 @@ speakerBar.init({ device: cecDevice, cecVolume: cecVolume, sonosVolume: sonosVol
   learnedWaitMs: function () { return remoteKeys.speakerOverlayOn() ? 0 : undefined; } });
 speakerBar.refresh();
 if (!CLI_MODE) {
+  cecDevice.watch(cecVolume.hasLog);
   // Whether this is webOS 11 is configd's to answer, so the overlay's setting is read again once it has;
   // and LG's bar is put back where a server that was killed left it hidden.
   // configd can refuse while the TV is still starting, which left the overlay off until
@@ -1120,7 +1128,7 @@ telemetry.init({
   // The sound system's own level in place of the TV's count, while it is followed.
   soundSystemLevel: speakerBar.level,
   soundSystemControl: speakerBar.deviceControl,
-  soundSystemMuted: cecDevice.muted,
+  soundSystemMuted: speakerBar.muted,
   luna: luna,
   lunaFirst: lunaTransport.callFirst,
   lunaCached: lunaCached,

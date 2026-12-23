@@ -331,6 +331,8 @@
  "apps.remoteKeys.barStyleNone": {"text": "بلا شريط", "from": "No bar"},
  "apps.remoteKeys.brightnessSection": {"text": "إعدادات مفاتيح السطوع", "from": "Brightness key settings"},
  "apps.remoteKeys.screenshots": {"text": "لقطات الشاشة", "from": "Screenshots"},
+ "audio.adaptiveVolume": {"text": "شريط تمرير تكيّفي للصوت (تجريبي)", "from": "Adaptive volume slider (experimental)"},
+ "audio.adaptiveVolumeDesc": {"text": "يرسل أوامر أزرار الصوت عبر HDMI-CEC ويتحقق من النتيجة. قد يتجاوز الصوت المستوى المحدد.", "from": "Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level."},
  "apps.remoteKeys.speakerBar": {"text": "إظهار مستوى صوت نظام الصوت", "from": "Show the sound system's volume"},
  "apps.remoteKeys.speakerBarDesc": {"text": "مع جهاز استقبال أو مكبر صوت شريطي متصل عبر HDMI ARC، يظهر مستوى صوته في شريط مستوى الصوت في التلفزيون عند تغيّره. قد يستمر شريط التلفزيون نفسه في إظهار مستوى قديم.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume in the TV's volume bar as it changes. The TV's own bar may keep showing an old level."},
  "apps.remoteKeys.speakerBarOverlayDesc": {"text": "مع مستقبِل أو مكبر صوت على HDMI ARC، يعرض مستوى صوته عند تغيّره في شريط خاص بـ Glasshouse عند الحافة اليمنى. يبقى شريط صوت التلفزيون مخفيًا ما دام الصوت يخرج عبر ARC.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse's own at the right edge. The TV's own volume bar is hidden for as long as the sound goes out over ARC."},

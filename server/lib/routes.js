@@ -459,7 +459,7 @@ function handleSonos(req, res) {
         sonosChanging = false;
         if (err) return reply(500, 'save');
         config.sonos = next;
-        if (remoteKeysModule) remoteKeysModule.sonosChanged();
+        if (remoteKeysModule) remoteKeysModule.soundSystemChanged();
         status(next || {});
       });
     }

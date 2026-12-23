@@ -25,8 +25,9 @@ function launch() {
 function Subscription(uri, payload, app, handlers) { output = handlers.message; }
 Subscription.prototype.start = Subscription.prototype.stop = function () {};
 
-device.init({enabled: function () { return true; }, writable: function () { return writable; },
+device.init({probe: function (done) { done('W'); }, writable: function () { return writable; },
   pathsReady: function () { return true; }, launch: launch});
+device.detect();
 var muted = [], initial = [];
 bar.init({cecVolume: require('../server/lib/cecvolume'), learnedWaitMs: function () { return 0; },
   setLevel: function (level, mute, quiet) { if (quiet) initial.push(level); },

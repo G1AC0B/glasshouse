@@ -1760,6 +1760,38 @@ step(function (next) {
   }));
 });
 
+step(function (next) {
+  freshTv();
+  bar.allowed = true;
+  var setting = null;
+  rk.init({ luna: luna, stateDir: stateDir, filtersDir: filtersDir,
+    cecLog: function () { return true; },
+    adaptiveVolume: function () { return setting; },
+    saveAdaptiveVolume: function (on, done) { setting = on; done(null); },
+    inputBarAllowed: function () { return true; },
+    inputBarApp: function (action, cb) { process.nextTick(function () { cb({ ok: true }); }); },
+    onInputBarKey: function () {} });
+  rk.setSpeakerVolumeBar(true, guard(function (on) {
+    assert.ok(on.ok, on.error);
+    rk.setAdaptiveVolume(true, guard(function (unsupported) {
+      assert.strictEqual(unsupported.ok, false);
+      setting = false;
+      rk.setAdaptiveVolume('true', guard(function (bad) { assert.strictEqual(bad.ok, false); }));
+      rk.setAdaptiveVolume(true, guard(function (saved) {
+        assert.ok(saved.ok);
+        rk.getVolumeSettings(guard(function (r) {
+          assert.strictEqual(r.adaptiveCecVolume, true);
+          rk.setAdaptiveVolume(false, guard(function (off) {
+            assert.ok(off.ok);
+            assert.strictEqual(setting, false);
+            next();
+          }));
+        }));
+      }));
+    }));
+  }));
+});
+
 // Without LG's CEC log (webOS 4 on a B8, webOS 5 on a CX) there is no sound system level to show:
 // the setting is not offered, cannot be switched on, and one stored as on does nothing.
 step(function (next) {
@@ -1820,21 +1852,21 @@ step(function (next) {
         assert.ok(on.ok, on.error);
         assert.strictEqual(tv.keys.speakerBar, true);
         paired = false;
-        rk.sonosChanged();
+        rk.soundSystemChanged();
       }));
     }));
   }));
   function removed() {
     assert.strictEqual(tv.keys.speakerBar, undefined, 'the filter gives LG\'s bar back');
     paired = true;
-    rk.sonosChanged();
+    rk.soundSystemChanged();
   }
   function pairedAgain() {
     assert.strictEqual(tv.keys.speakerBar, true);
     assert.deepEqual(told, [true, false, true]);
     rk.setSpeakerVolumeBar(false, guard(function (off) {
       assert.ok(off.ok, off.error);
-      rk.sonosChanged();
+      rk.soundSystemChanged();
       fs.unlinkSync(view);
       assert.strictEqual(told.length, 4, 'nothing to do while switched off');
       console.log('  ✓ without the log a paired Sonos has the sound system\'s volume offered, where the bar can be drawn, and pairing or removing one takes effect at once');

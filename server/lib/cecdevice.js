@@ -1,32 +1,97 @@
 'use strict';
 
 var fs = require('fs');
-var spawn = require('child_process').spawn;
+var childProcess = require('child_process');
 var target = require('./cectarget');
 var levels = require('./ceclevel');
 var executable = __dirname + '/../bin/cecvolume';
-var launch, enabled, writable, session, pathsReady;
+var launch, writable, session, pathsReady, probe, changed;
+var mode = '', checking = false, retryAt = 0, watchTimer = null, generation = 0;
+
+function prepare() {
+  // The IPK installer can leave payload files without execute permission.
+  try { fs.chmodSync(executable, parseInt('755', 8)); } catch (e) {}
+}
 
 function init(opts) {
   stop();
+  generation++;
+  if (watchTimer) clearInterval(watchTimer);
+  mode = '';
+  checking = false;
+  retryAt = 0;
+  changed = opts.changed || function () {};
   launch = opts.launch || function () {
-    // The IPK installer can leave payload files without execute permission.
-    try { fs.chmodSync(executable, parseInt('755', 8)); } catch (e) {}
-    return spawn(executable, [], {stdio: ['pipe', 'pipe', 'ignore']});
+    return childProcess.spawn(executable, [], {stdio: ['pipe', 'pipe', 'ignore']});
+  };
+  probe = opts.probe || function (done) {
+    prepare();
+    childProcess.execFile(executable, ['--probe'], {timeout: 2000, maxBuffer: 1024}, function (err, output) {
+      done(err ? '' : String(output));
+    });
   };
   pathsReady = opts.pathsReady || function () {
     return fs.existsSync(executable) && fs.existsSync('/dev/cec0');
   };
-  enabled = opts.enabled;
   writable = opts.writable;
 }
 
-function available() {
-  return !!enabled && enabled() && pathsReady();
+function setMode(next) {
+  if (next === mode) return;
+  mode = next;
+  if (!mode) stop();
+  changed();
 }
 
+// The device node and LG's log can both appear late during boot. Cache a
+// successful probe until the node disappears or the running helper fails.
+function detect() {
+  if (checking) return;
+  if (!pathsReady()) {
+    retryAt = 0;
+    return setMode('');
+  }
+  if (mode || Date.now() < retryAt) return;
+  checking = true;
+  var current = generation;
+  function result(value) {
+    if (current !== generation || !checking) return;
+    checking = false;
+    if ((value === 'R' || value === 'W') && pathsReady()) setMode(value);
+    else retryAt = Date.now() + 60000;
+  }
+  try { probe(result); } catch (e) { result(''); }
+}
+
+function watch(hasLog) {
+  var log = hasLog();
+  detect();
+  watchTimer = setInterval(function () {
+    var now = hasLog();
+    if (log !== now) {
+      log = now;
+      changed();
+    }
+    detect();
+  }, 10000);
+  if (watchTimer.unref) watchTimer.unref();
+}
+
+function available() { return !!mode; }
+function canTransmit() { return mode === 'W'; }
+function controlEnabled() { return canTransmit() && writable(); }
+
 function canSet() {
-  return !!session && session.ready && !session.muted && available() && writable();
+  return !!session && session.ready && !session.muted && controlEnabled();
+}
+
+function disableControl() {
+  if (session) cancel(session);
+}
+
+function unavailable() {
+  retryAt = Date.now() + 60000;
+  setMode('');
 }
 
 function cancel(s) {
@@ -111,13 +176,13 @@ function receive(s, kind, value) {
 function start(opts) {
   stop();
   var child;
-  try { child = launch(); } catch (e) { return; }
+  if (!available()) return;
+  try { child = launch(); } catch (e) { return unavailable(); }
   var s = session = {child: child, opts: opts, tracker: levels.create(opts), model: target.profile(), retries: 0,
     ready: false, closed: false, muted: false, job: null, retry: null};
   function failed() {
     if (session !== s) return;
-    stop();
-    lost(s);
+    unavailable();
   }
   child.on('error', failed);
   child.on('exit', failed);
@@ -130,7 +195,7 @@ function start(opts) {
       else { receive(s, kind, chunk[i]); kind = ''; }
     }
   });
-  child.stdin.write('?');
+  if (canTransmit()) child.stdin.write('?');
 }
 
 function setVolume(value, done) {
@@ -162,6 +227,7 @@ function setVolume(value, done) {
   });
 }
 
-module.exports = {init: init, available: available, start: start, stop: stop,
+module.exports = {init: init, watch: watch, detect: detect, canTransmit: canTransmit,
+  controlEnabled: controlEnabled, disableControl: disableControl, available: available, start: start, stop: stop,
   muted: function () { return !!session && session.muted; },
   keySeen: function () { return !!session && session.tracker.keySeen(); }, canSet: canSet, setVolume: setVolume};

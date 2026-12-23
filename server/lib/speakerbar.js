@@ -37,6 +37,8 @@ var lostFn = function () {};
 var learnedWaitFn = function () { return undefined; };
 var sub = null;
 var arc = false;
+var companion = false;
+var lastMuted = false;
 var running = false;
 var lastLevel = -1;        // the receiver's level last handed on over ARC, -1 none
 
@@ -49,18 +51,28 @@ function clearLevel() {
   setLevelFn(-1);
 }
 
-/*
- * The native reader is opt-in. Otherwise use the CEC log, which may be
- * written only after the server starts, so a Sonos is asked only until then.
- */
 function pickSource() {
+  if (cecVolumeLib.hasLog && cecVolumeLib.hasLog()) return cecVolumeLib;
   if (device && device.available()) return device;
-  return sonosVolumeLib && sonosVolumeLib.target() && !cecVolumeLib.hasLog() ? sonosVolumeLib : cecVolumeLib;
+  return sonosVolumeLib && sonosVolumeLib.target() ? sonosVolumeLib : cecVolumeLib;
+}
+
+// On TVs with a log, only an enabled slider needs a second handle. Its
+// requested replies validate movements but never replace the log's display.
+function syncControl() {
+  if (!device) return;
+  var needed = running && arc && source === cecVolumeLib && device.controlEnabled();
+  if (!device.controlEnabled()) device.disableControl();
+  if (needed === companion) return;
+  companion = needed;
+  if (needed) device.start({ onLevel: function () {} });
+  else device.stop();
 }
 
 function startSource() {
   source = pickSource();
   if (arc || source === cecVolumeLib) followSource();
+  syncControl();
 }
 
 function followSource() {
@@ -71,6 +83,7 @@ function followSource() {
 function stopSource() {
   if (source) source.stop();
   source = null;
+  syncControl();
 }
 
 function onReport(r) {
@@ -84,6 +97,7 @@ function onReport(r) {
     return lostFn();
   }
   lastLevel = r.level;
+  lastMuted = !!r.muted;
   // The level as it was before any key: known to the bar, so that the first key's bar is not LG's.
   if (r.quiet) return setLevelFn(r.level, r.muted, true);
   if (r.muted) return mutedFn(r.level, source === sonosVolumeLib);
@@ -100,6 +114,7 @@ function setArc(now) {
     if (now) followSource();
     else source.stop();
   }
+  syncControl();
   followingFn(now);
 }
 
@@ -150,7 +165,7 @@ function refresh() {
     }
     // Already following, as the filter's bar was offered before configd said this is webOS 11:
     // told again, so the overlay takes over now rather than at the next change of output.
-    if (running) followingFn(arc);
+    if (running) { syncControl(); followingFn(arc); }
     return start();
   }
   if (running) {
@@ -201,12 +216,12 @@ function keySeen() {
 }
 
 function deviceControl() {
-  if (!running || !arc || !device || source !== device) return null;
+  if (!running || !arc || !device || (source !== device && !companion)) return null;
   return canSetTarget() ? 'target' : 'steps';
 }
 
 function canSetTarget() {
-  return !!device && source === device && level() >= 0 && enabledFn() && device.available() && device.canSet();
+  return !!device && (source === device || companion) && level() >= 0 && !lastMuted && enabledFn() && device.canSet();
 }
 
 function setTarget(value, done) {
@@ -216,6 +231,7 @@ function setTarget(value, done) {
 
 module.exports = {
   deviceControl: deviceControl,
+  muted: function () { return lastMuted; },
   setTarget: setTarget,
   init: init,
   keySeen: keySeen,
