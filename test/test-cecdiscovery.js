@@ -8,7 +8,7 @@ var bar = require('../server/lib/speakerbar');
 var util = require('../server/lib/util');
 clock.install();
 
-var present = false, log = false, mode = '', probes = 0, writable = false;
+var paired = true, present = false, log = false, mode = '', probes = 0, writable = false;
 var output, child, writes = [], launches = 0, ended = 0;
 function launch() {
   launches++;
@@ -26,7 +26,7 @@ function Subscription(uri, payload, app, handlers) { output = handlers.message; 
 Subscription.prototype.start = Subscription.prototype.stop = function () {};
 function source() {
   return {
-    active: false, target: function () { return true; }, hasLog: function () { return log; },
+    active: false, target: function () { return paired; }, hasLog: function () { return log; },
     start: function (opts) { this.active = true; this.report = opts.onLevel; },
     stop: function () { this.active = false; }
   };
@@ -57,6 +57,12 @@ present = true;
 device.detect();
 device.detect();
 assert.strictEqual(probes, 2, 'successful probe is cached');
+assert(sonos.active, 'adapter discovery leaves the paired receiver in control');
+assert.strictEqual(launches, 0);
+sonos.report({level: 23, muted: false});
+paired = false;
+bar.refresh();
+assert.strictEqual(bar.level(), -1);
 assert(!sonos.active);
 assert.strictEqual(device.canTransmit(), false);
 assert.deepEqual(writes, [], 'no status requests on a monitor-only adapter');
@@ -64,7 +70,7 @@ status('L', 28);
 assert.strictEqual(bar.level(), 28);
 assert.strictEqual(bar.deviceControl(), 'steps');
 child.emit('exit', 1);
-assert(sonos.active, 'a failed monitor falls back to the paired receiver');
+assert(lg.active, 'wait for a late LG log after monitor failure');
 assert.strictEqual(bar.level(), -1);
 present = false;
 device.detect();
@@ -95,10 +101,28 @@ setTimeout(function () {
   assert.strictEqual(result, false, 'disabling the slider cancels a target');
   assert.strictEqual(ended, 3);
   assert(lg.active);
+  writable = true;
+  bar.refresh();
+  status('R', 18);
+  bar.setTarget(17, function (r) { result = r.reason; });
+  paired = true;
+  bar.refresh();
+  assert.strictEqual(result, 'session-ended');
+  assert(sonos.active && !lg.active);
+  assert.strictEqual(ended, 4);
+  sonos.report({level: 34, muted: false});
+  assert.strictEqual(bar.deviceControl(), null);
+  sonos.report({level: -1, muted: false});
+  assert.strictEqual(bar.level(), -1);
+  assert(sonos.active && !lg.active, 'a network failure keeps the pairing');
+  writable = false;
+  paired = false;
+  bar.refresh();
+  assert(lg.active && !sonos.active);
   output({settings: {soundOutput: 'tv_speaker'}});
   writable = true;
   bar.refresh();
-  assert.strictEqual(launches, 3, 'no helper off ARC');
+  assert.strictEqual(launches, 4, 'no helper off ARC');
   bar.stop();
   console.log('test-cecdiscovery.js passed');
 }, 10001);

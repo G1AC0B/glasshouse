@@ -481,7 +481,7 @@ var signalInfoFn = function () { return false; };
 var adaptiveVolumeFn = function () { return null; };
 var saveAdaptiveVolumeFn = null;
 var cecLogFn = function () { return true; };
-// Whether a Sonos is paired, which gives its own level where there is no log (lib/sonosvolume).
+// Whether a Sonos is paired, which supplies its own level ahead of CEC (lib/sonosvolume).
 var sonosPairedFn = function () { return false; };
 var haVoiceChangedFn = function (on) { return on; }; // told whether a key is set to Home Assistant voice, after each save
 // Installs or removes the input bar's app, (action, cb) as tvweb.js's tvApp;

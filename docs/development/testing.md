@@ -177,10 +177,7 @@ script directly on Node 8.12 and later.
 identity, TV input formats, optional controls and setting readback. It rejects
 speech changes on Arc Ultra and writes to devices with a different identity.
 Reads check the soundbar's identity once a minute and a change every time.
-`test-sonosvolume.js` runs the volume reads against a simulated soundbar: one
-at the start, then none until a volume key and none off ARC, one at a time until the level settles, the
-level cleared and the soundbar left alone for a while where it does not answer,
-and the CEC log used instead where there is one.
+`test-sonosvolume.js` checks the initial read, reads after volume keys on ARC, recovery when the soundbar stops answering and priority over a late CEC log. `test-cecdiscovery.js` checks that pairing stops an active CEC adjustment and removing the pairing restores the log or native reader.
 The TV's Audio page waits for the first Sonos read only; after that it is
 answered from the last read while a held next read is still pending.
 

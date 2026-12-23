@@ -459,8 +459,4 @@ The Homebrew Channel package installs `/var/lib/tvweb/bin/cecvolume`. Glasshouse
 
 ### Sonos soundbars
 
-Pairing saves the soundbar's private IPv4 address and device identity in
-Glasshouse's configuration. The Audio tab uses the soundbar's local UPnP
-interface to read its TV audio format and to change Night Sound, Speech
-Enhancement or Loudness on request. While **Show the sound system's volume** is on
-and neither CEC source is available, its volume and mute are read after each volume key. **Remove** clears the saved pairing.
+Pairing saves the soundbar's private IPv4 address and device identity in Glasshouse's configuration. The Audio tab uses the soundbar's local UPnP interface to read its TV audio format and to change Night Sound, Speech Enhancement or Loudness on request. With **Show the sound system's volume** on over ARC, Glasshouse reads the paired soundbar's volume and mute after each volume key. Pairing stops any CEC volume adjustment. **Remove** clears the pairing and restores automatic CEC selection.

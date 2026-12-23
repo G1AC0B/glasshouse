@@ -62,13 +62,13 @@ On webOS 11, where Glasshouse cannot draw in the TV's volume bar, the level is s
 
 #### With a Linux CEC adapter (experimental)
 
-Turn on **Show the sound system's volume**. Glasshouse uses LG's log where available. Otherwise it automatically looks for a [Linux CEC adapter](../development/native-cec.md) and uses a paired Sonos if the adapter is unavailable. A monitor-only adapter shows the level after the first report from the sound system.
+Turn on **Show the sound system's volume**. Glasshouse uses a paired Sonos first. Without one it uses LG's log, falling back to a [Linux CEC adapter](../development/native-cec.md) when the log is missing. A monitor-only adapter shows the level after the first report from the sound system.
 
 **Adaptive volume slider (experimental)** appears when the volume bar is enabled and the TV can send CEC messages through the adapter. The slider starts off. Once enabled, it becomes available when the unmuted receiver reports its volume. It sends volume keys and checks the result. The dashboard that sent the command keeps showing the chosen level while the TV shows each change. During the adjustment, **−** and **+** on that dashboard change the chosen level by one. The slider and the header volume control pulse until the adjustment ends unless the device requests reduced motion. If the adjustment stops early, the dashboard returns to the reported level. A decrease can overshoot. An increase uses up to three separate presses at a time. A physical remote volume key, a change of output or missing feedback stops the adjustment. A new target replaces the previous one after the current movement.
 
 #### With a Sonos soundbar
 
-On a TV with neither CEC source, connect the soundbar under [**Sonos**](#sonos-soundbars) and the setting appears here. Glasshouse then asks the soundbar for its level after each press of a volume or mute button on the TV's remote, so the bar follows a moment behind the press. Muted, the speaker is crossed and the level is fainter. A change made in the Sonos app or on the soundbar shows at the next press. If the soundbar does not answer, the TV's own bar is left as it is. It is not offered on webOS 4, where the bar cannot be drawn. A TV that does keep the record goes on using it, with or without a Sonos connected.
+Enter the soundbar’s IP address under [**Sonos**](#sonos-soundbars) and select **Connect**. Once paired, the soundbar takes priority over both CEC sources and the adaptive slider is hidden. Glasshouse then asks the soundbar for its level after each press of a volume or mute button on the TV's remote, so the bar follows a moment behind the press. Muted, the speaker is crossed and the level is fainter. A change made in the Sonos app or on the soundbar shows at the next press. If the soundbar does not answer, the TV's own bar is left as it is. It is not offered on webOS 4, where the bar cannot be drawn. Select **Remove** to return to automatic CEC detection.
 
 #### On the dashboards
 

@@ -1,9 +1,9 @@
 /*
  * lib/speakerbar.js - an ARC receiver's volume drawn as the TV's volume bar
  *
- * While the setting is on (the Remote tab, kept by lib/remotekeys.js), the
- * receiver's levels come from LG's CEC log or a Linux monitor, or, on a TV
- * that keeps none, from a paired Sonos (lib/sonosvolume.js), and handed
+ * While the setting is on (the Audio tab, kept by lib/remotekeys.js), the
+ * receiver's levels come from a paired Sonos, LG's CEC log or the Linux
+ * monitor, in that order. The levels are handed
  * to the remote key filter's bar (lib/levelbar.js), only while the TV's sound
  * goes out over ARC or eARC: optical, Bluetooth and the like are exterior to
  * LG's volume bar too, but no CEC report is theirs. The sound output is
@@ -52,9 +52,10 @@ function clearLevel() {
 }
 
 function pickSource() {
+  if (sonosVolumeLib && sonosVolumeLib.target()) return sonosVolumeLib;
   if (cecVolumeLib.hasLog && cecVolumeLib.hasLog()) return cecVolumeLib;
-  if (device && device.available()) return device;
-  return sonosVolumeLib && sonosVolumeLib.target() ? sonosVolumeLib : cecVolumeLib;
+  // With neither source available, the log reader waits for the file.
+  return device && device.available() ? device : cecVolumeLib;
 }
 
 // On TVs with a log, only an enabled slider needs a second handle. Its
@@ -88,10 +89,6 @@ function stopSource() {
 
 function onReport(r) {
   if (!arc) return;
-  if (source === sonosVolumeLib && pickSource() !== source) {
-    stopSource();
-    return startSource();
-  }
   if (r.level < 0) {
     clearLevel();
     return lostFn();
@@ -158,7 +155,6 @@ function init(opts) {
 function refresh() {
   if (enabledFn()) {
     if (running && pickSource() !== source) {
-      // A Sonos was paired or removed.
       stopSource();
       clearLevel();
       startSource();

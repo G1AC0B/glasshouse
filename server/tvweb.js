@@ -886,7 +886,7 @@ remoteKeys.init({ cecLog: function () { return cecVolume.hasLog() || cecDevice.a
   onSettingsBarKey: function () { settingsBar.poke(); },
   // The receiver's volume bar switched on or off on the Audio tab.
   speakerBarChanged: function () { speakerBar.refresh(); },
-  adaptiveVolume: function () { return cecDevice.canTransmit() ? CONFIG.adaptiveCecVolume === true : null; },
+  adaptiveVolume: function () { return !pairedSonos() && cecDevice.canTransmit() ? CONFIG.adaptiveCecVolume === true : null; },
   saveAdaptiveVolume: function (on, done) {
     routes.writeSettings({ adaptiveCecVolume: on }, function (err) {
       if (!err) CONFIG.adaptiveCecVolume = on;
@@ -901,7 +901,7 @@ remoteKeys.init({ cecLog: function () { return cecVolume.hasLog() || cecDevice.a
   homeAdjustStep: function (id, dir, cb) {
     haBar.act(id, 'step', dir, function (r) { cb(r && r.ok ? r.tile : null); });
   } });
-// An ARC receiver's level, from LG's CEC log or a paired Sonos, drawn by the remote key filter's
+// An ARC receiver's level, from a paired Sonos or CEC, drawn by the remote key filter's
 // bar in place of LG's, which over ARC shows only the first. Only while switched on.
 // On webOS 11, where that bar cannot be drawn, the input bar's app draws the
 // level in an overlay (lib/volumeoverlay.js), with LG's bar hidden for as long.
