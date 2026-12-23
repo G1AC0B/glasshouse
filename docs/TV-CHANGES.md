@@ -455,7 +455,7 @@ Color assignments are kept with the other keys in `/var/lib/tvweb/remotekeys.jso
 
 ### Native CEC volume
 
-With `nativeCec` enabled and the sound system's volume selected on ARC, Glasshouse runs the separately installed `/var/lib/tvweb/bin/cecvolume`. It monitors `/dev/cec0` and requests the audio status. The additional `adaptiveCecVolume` option lets the web slider send volume keys when controls are enabled. Learned movements last for one ARC session. Remove both settings, restart and delete the helper to uninstall it.
+The Homebrew Channel package installs `/var/lib/tvweb/bin/cecvolume`. Glasshouse runs it only with `nativeCec` enabled and the sound system's volume selected on ARC. It monitors `/dev/cec0` and requests the audio status. The additional `adaptiveCecVolume` option lets the web slider send volume keys when controls are enabled. Learned movements last for one ARC session. Remove both settings and restart to disable it.
 
 ### Sonos soundbars
 

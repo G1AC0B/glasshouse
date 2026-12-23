@@ -551,7 +551,9 @@ change is merged.
 
 ## Releases
 
-Run `npm ci` before `python3 scripts/build-ipk.py`. Terser removes comments
+Install `ziglang==0.14.1` with pip and run `npm ci` before `python3 scripts/build-ipk.py`. The package build uses `native/tvbuild.py` to cross-compile the static ARM helpers `bin/homerelay` and `bin/cecvolume`. To build either separately, run `python3 native/homerelay/build.py` or `python3 native/cecvolume/build.py`. The output goes to `dist/`.
+
+Terser removes comments
 and extra spaces from the package's `server/lib/*.js` and escapes non-ASCII
 characters so the TV can keep the source in less memory. The build checks
 that the result is ES5. It keeps function names and leaves the version line

@@ -9,7 +9,11 @@ var launch, enabled, writable, session, pathsReady;
 
 function init(opts) {
   stop();
-  launch = opts.launch || function () { return spawn(executable, [], {stdio: ['pipe', 'pipe', 'ignore']}); };
+  launch = opts.launch || function () {
+    // The IPK installer can leave payload files without execute permission.
+    try { fs.chmodSync(executable, parseInt('755', 8)); } catch (e) {}
+    return spawn(executable, [], {stdio: ['pipe', 'pipe', 'ignore']});
+  };
   pathsReady = opts.pathsReady || function () {
     return fs.existsSync(executable) && fs.existsSync('/dev/cec0');
   };

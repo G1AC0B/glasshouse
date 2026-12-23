@@ -3,6 +3,7 @@
  * stdin: ? read, + or - one tap, 3/6/7/8 repeated downs at 200 ms, x cancel.
  * stdout: pairs of bytes. L unsolicited status, R requested status, K key,
  * D release sent, E failed. The status byte includes mute in bit 7. */
+#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/cec.h>
@@ -12,6 +13,10 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+
+/* The 32-bit helper must issue the same ioctls as the AArch64 C1 probe. */
+_Static_assert(CEC_S_MODE == 0x40046109 && CEC_TRANSMIT == 0xc0386105 &&
+               CEC_RECEIVE == 0xc0386106, "unexpected Linux CEC ABI");
 
 static int event(char type, unsigned char value) {
     unsigned char pair[2] = {type, value};
