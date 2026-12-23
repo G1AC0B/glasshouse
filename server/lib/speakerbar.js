@@ -2,7 +2,7 @@
  * lib/speakerbar.js - an ARC receiver's volume drawn as the TV's volume bar
  *
  * While the setting is on (the Remote tab, kept by lib/remotekeys.js), the
- * receiver's levels are read from LG's CEC log (lib/cecvolume.js), or, on a TV
+ * receiver's levels come from LG's CEC log or a Linux monitor, or, on a TV
  * that keeps none, from a paired Sonos (lib/sonosvolume.js), and handed
  * to the remote key filter's bar (lib/levelbar.js), only while the TV's sound
  * goes out over ARC or eARC: optical, Bluetooth and the like are exterior to
@@ -60,10 +60,10 @@ function pickSource() {
 
 function startSource() {
   source = pickSource();
-  if (source === sonosVolumeLib || source === device) {
-    if (arc) source.start({ onLevel: onReport });
-    return;
-  }
+  if (arc || source === cecVolumeLib) followSource();
+}
+
+function followSource() {
   var wait = learnedWaitFn();
   source.start(typeof wait === 'number' ? { onLevel: onReport, learnedWaitMs: wait } : { onLevel: onReport });
 }
@@ -86,7 +86,7 @@ function onReport(r) {
   lastLevel = r.level;
   // The level as it was before any key: known to the bar, so that the first key's bar is not LG's.
   if (r.quiet) return setLevelFn(r.level, r.muted, true);
-  if (r.muted) return mutedFn(r.level, source === sonosVolumeLib || source === device);
+  if (r.muted) return mutedFn(r.level, source === sonosVolumeLib);
   setLevelFn(r.level);
 }
 
@@ -97,7 +97,7 @@ function setArc(now) {
   if (was === now) return;
   // Never send receiver commands while another output is selected.
   if (running && source && (source === sonosVolumeLib || source === device)) {
-    if (now) source.start({ onLevel: onReport });
+    if (now) followSource();
     else source.stop();
   }
   followingFn(now);

@@ -18,6 +18,6 @@ scp -O dist/cecvolume root@TV:/var/lib/tvweb/bin/cecvolume
 ssh root@TV 'chmod 755 /var/lib/tvweb/bin/cecvolume'
 ```
 
-Set `"nativeCec": true` in the TV's existing `/var/lib/tvweb/config.json`, restart Glasshouse and enable **Show the sound system's volume** under **Audio**. This explicitly selects the adapter over the log or Sonos. First verify the displayed volume and mute with the usual remote.
+Set `"nativeCec": true` in the TV's existing `/var/lib/tvweb/config.json`, restart Glasshouse and enable **Show the sound system's volume** under **Audio**. This explicitly selects the adapter over the log or Sonos. The helper requests the level on entering ARC and then listens for changes. The same code as for the LG log estimates levels between reports. First verify the displayed volume and mute with the usual remote.
 
-To try the web slider, also set `"adaptiveCecVolume": true` and restart. Start with a small decrease. A hold can move farther than requested. Keep the remote handy. The target is approximate and commands take time. Upward changes use individual taps. Removing the two keys and restarting restores the original source selection.
+To try the web slider, also set `"adaptiveCecVolume": true` and restart. The controller checks the receiver’s replies before and after each movement. An estimated level on the bar never triggers a press. Start with a small decrease. A hold can move farther than requested. Keep the remote handy. The target is approximate and commands take time. Upward changes use individual taps. Removing the two keys and restarting restores the original source selection.

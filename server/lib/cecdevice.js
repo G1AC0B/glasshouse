@@ -3,6 +3,7 @@
 var fs = require('fs');
 var spawn = require('child_process').spawn;
 var target = require('./cectarget');
+var levels = require('./ceclevel');
 var executable = __dirname + '/../bin/cecvolume';
 var launch, enabled, writable, session, pathsReady;
 
@@ -39,6 +40,7 @@ function stop() {
   session = null;
   if (!s) return;
   s.closed = true;
+  s.tracker.stop();
   cancel(s);
   clearTimeout(s.retry);
   // EOF wakes the helper even in a hold, so it can release before exiting.
@@ -49,14 +51,17 @@ function lost(s) {
   s.ready = false;
   s.model = target.profile();
   cancel(s);
-  s.report({level: -1, muted: false});
+  s.tracker.stop();
+  if (!s.closed) s.tracker = levels.create(s.opts);
+  s.opts.onLevel({level: -1, muted: false});
 }
 
 function receive(s, kind, value) {
   if (session !== s) return;
   var job = s.job;
   if (kind === 'K') {
-    s.key = true;
+    var key = levels.key(value);
+    if (key) s.tracker.receive(key);
     return cancel(s);
   }
   if (kind === 'E') {
@@ -78,13 +83,15 @@ function receive(s, kind, value) {
     return;
   }
   if (kind !== 'R' && kind !== 'L') return;
-  var level = value & 127;
-  if (level > 100) return lost(s);
-  var quiet = !s.ready && !s.key && !job;
+  var report = levels.status(value);
+  if (!report) return lost(s);
+  var level = report.level;
+  if (!s.ready && !s.tracker.keySeen() && !job) report.quiet = true;
   s.ready = true;
   s.retries = 0;
-  s.muted = !!(value & 128);
-  s.report({level: level, muted: s.muted, quiet: quiet});
+  s.muted = report.muted;
+  s.tracker.receive(report, kind === 'R');
+  // Only requested replies confirm movement, never the bar's estimated level.
   if (!job || s.job !== job) return;
   if (s.muted) return cancel(s);
   if (kind !== 'R' || job.pressing) return;
@@ -101,8 +108,8 @@ function start(opts) {
   stop();
   var child;
   try { child = launch(); } catch (e) { return; }
-  var s = session = {child: child, report: opts.onLevel, model: target.profile(), retries: 0,
-    ready: false, key: false, closed: false, muted: false, job: null, retry: null};
+  var s = session = {child: child, opts: opts, tracker: levels.create(opts), model: target.profile(), retries: 0,
+    ready: false, closed: false, muted: false, job: null, retry: null};
   function failed() {
     if (session !== s) return;
     stop();
@@ -153,4 +160,4 @@ function setVolume(value, done) {
 
 module.exports = {init: init, available: available, start: start, stop: stop,
   muted: function () { return !!session && session.muted; },
-  keySeen: function () { return !!session && session.key; }, canSet: canSet, setVolume: setVolume};
+  keySeen: function () { return !!session && session.tracker.keySeen(); }, canSet: canSet, setVolume: setVolume};

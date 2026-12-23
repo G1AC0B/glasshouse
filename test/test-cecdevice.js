@@ -27,7 +27,11 @@ Subscription.prototype.start = Subscription.prototype.stop = function () {};
 
 device.init({enabled: function () { return true; }, writable: function () { return writable; },
   pathsReady: function () { return true; }, launch: launch});
-bar.init({cecVolume: {}, device: device, subscription: Subscription, enabled: function () { return true; }});
+var muted = [], initial = [];
+bar.init({cecVolume: require('../server/lib/cecvolume'), learnedWaitMs: function () { return 0; },
+  setLevel: function (level, mute, quiet) { if (quiet) initial.push(level); },
+  muted: function (level, sonos) { assert.strictEqual(sonos, false); muted.push(level); },
+  device: device, subscription: Subscription, enabled: function () { return true; }});
 controls.init({config: {allowControl: true}, setSoundSystemTarget: bar.setTarget,
   luna: function () { throw Error('A receiver command must never reach LG setVolume'); }});
 function set(value) {
@@ -40,6 +44,24 @@ assert.deepEqual(writes, ['?']);
 send('R', 21);
 assert.strictEqual(bar.level(), 21);
 assert.strictEqual(bar.deviceControl(), 'steps');
+assert.deepEqual(initial, [21]);
+assert.strictEqual(bar.keySeen(), false);
+// Four physical presses moved two points. As on the LG log, the next
+// pair should display one step even before the next audio status arrives.
+for (var i = 0; i < 4; i++) send('K', 0x41);
+send('L', 23);
+assert.strictEqual(bar.keySeen(), true);
+send('K', 0x41);
+assert.strictEqual(bar.level(), 23);
+send('K', 0x41);
+assert.strictEqual(bar.level(), 24);
+send('L', 23);
+assert.strictEqual(bar.level(), 24, 'a late report waits for the keys to settle');
+assert.deepEqual(writes, ['?'], 'physical keys never trigger queries or automated presses');
+send('L', 21 | 128);
+assert.deepEqual(muted, [21]);
+assert.strictEqual(device.muted(), true);
+send('L', 21);
 set(11);
 assert.strictEqual(results.pop(), false);
 writable = true;
@@ -61,6 +83,7 @@ setTimeout(function () {
   send('R', 21);
   assert.strictEqual(writes.pop(), '6');
   send('L', 16);
+  assert.strictEqual(results.length, 0, 'intermediate reports cannot complete a move');
   send('K', 66);
   assert.strictEqual(writes.pop(), 'x');
   assert.strictEqual(results.pop(), false);
@@ -90,6 +113,14 @@ setTimeout(function () {
         set(11);
         assert.strictEqual(results.pop(), false);
         assert.strictEqual(bar.level(), -1);
+        output({settings: {soundOutput: 'external_arc_sound_mode_sync'}});
+        assert.strictEqual(writes.pop(), '?');
+        assert.strictEqual(bar.keySeen(), false);
+        assert.strictEqual(bar.level(), -1);
+        send('R', 42);
+        assert.deepEqual(initial, [21, 21, 42]);
+        send('K', 0x42);
+        assert.strictEqual(bar.level(), 42, 'a new session has no learned step');
         bar.stop();
         console.log('test-cecdevice.js passed');
       }, 201);
