@@ -548,6 +548,8 @@ change is merged.
 
 ## Releases
 
+On Linux with the CEC headers installed, run `cc -std=c99 -Wall -Wextra -Werror native/cecvolume/test_cecvolume.c -o /tmp/test-cecvolume && /tmp/test-cecvolume`. The test simulates the driver and clock without opening a device. It checks release on cancellation, shutdown, lost pipes, a stalled reader, monitor errors, delayed transmissions, mute and remote input, including a failed release and its retry.
+
 Install `ziglang==0.14.1` with pip and run `npm ci` before `python3 scripts/build-ipk.py`. The package build uses `native/tvbuild.py` to cross-compile the static ARM helpers `bin/homerelay` and `bin/cecvolume`. To build either separately, run `python3 native/homerelay/build.py` or `python3 native/cecvolume/build.py`. The output goes to `dist/`.
 
 Terser removes comments

@@ -16,7 +16,7 @@
 #include <sys/ioctl.h>
 
 /* The 32-bit helper must issue the same ioctls as the AArch64 C1 probe. */
-_Static_assert(CEC_S_MODE == 0x40046109 && CEC_TRANSMIT == 0xc0386105 &&
+_Static_assert(CEC_ADAP_G_CAPS == 0xc04c6100 && CEC_S_MODE == 0x40046109 && CEC_TRANSMIT == 0xc0386105 &&
                CEC_RECEIVE == 0xc0386106, "unexpected Linux CEC ABI");
 
 static int event(char type, unsigned char value) {
@@ -48,11 +48,13 @@ static int query(int fd, uint64_t *reply_ts) {
  * so a real key of the same kind still stops automatic changes. */
 static int drain(int mon, uint64_t *own, uint64_t *reply_ts) {
     int interrupted = 0;
-    for (;;) {
+    /* A busy or faulty adapter must not starve cancellation or release.
+     * With a full backlog, stop rather than repeat from stale input. */
+    for (int i = 0; i < 64; ++i) {
         struct cec_msg m = {0};
         if (ioctl(mon, CEC_RECEIVE, &m) < 0)
             return errno == EAGAIN ? interrupted : -1;
-        if (m.len < 2) continue;
+        if (m.len < 2 || m.len > sizeof(m.msg) || !cec_msg_status_is_ok(&m)) continue;
         if ((m.msg[0] == 0x50 || m.msg[0] == 0x5f) && m.msg[1] == 0x7a && m.len == 3) {
             if (*reply_ts && m.rx_ts == *reply_ts) { *reply_ts = 0; continue; }
             if (event('L', m.msg[2])) return -1;
@@ -65,26 +67,44 @@ static int drain(int mon, uint64_t *own, uint64_t *reply_ts) {
             interrupted = 1;
         }
     }
+    return -1;
+}
+
+static int stopping(void) {
+    sigset_t pending;
+    return sigpending(&pending) || sigismember(&pending, SIGTERM) ||
+           sigismember(&pending, SIGINT) || sigismember(&pending, SIGHUP);
+}
+
+/* Check for cancellation even when transmission took the whole interval. */
+static int wait_repeat(int mon, int64_t start, uint64_t *own, uint64_t *reply_ts) {
+    for (;;) {
+        int64_t elapsed = millis() - start;
+        if (elapsed < 0 || elapsed > 300 || stopping()) return 1;
+        struct pollfd fds[] = {{0, POLLIN, 0}, {mon, POLLIN, 0}, {1, 0, 0}};
+        int timeout = elapsed < 200 ? 200 - (int)elapsed : 0;
+        int n = poll(fds, 3, timeout);
+        if (n < 0 || fds[2].revents || (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))) return -1;
+        if (fds[0].revents) return 1;
+        if (!n && !timeout) return 0;
+        if (fds[1].revents) {
+            int rc = drain(mon, own, reply_ts);
+            if (rc) return rc;
+        }
+    }
 }
 
 static int press(int fd, int mon, unsigned char cmd, uint64_t *own, uint64_t *reply_ts) {
     int count = cmd == '+' || cmd == '-' ? 1 : cmd - '0';
-    int ok = 1;
+    int interrupted = 0;
     for (int i = 0; i < count; ++i) {
         int64_t start = millis();
         struct cec_msg m = {.len=3, .msg={0x05, 0x44, cmd == '+' ? 0x41 : 0x42}};
-        if (start < 0 || !transmit(fd, &m)) { ok = 0; break; }
+        if (start < 0 || !transmit(fd, &m)) { interrupted = 1; break; }
         *own = m.tx_ts;
         if (i + 1 == count) break;
-        for (;;) {
-            struct pollfd fds[] = {{0, POLLIN, 0}, {mon, POLLIN, 0}};
-            int64_t now = millis();
-            if (now < start || now - start > 300) { ok = 0; break; }
-            if (now - start >= 200) break;
-            if (poll(fds, 2, (int)(200 - (now - start))) < 0 || fds[0].revents ||
-                (fds[1].revents && drain(mon, own, reply_ts))) { ok = 0; break; }
-        }
-        if (!ok) break;
+        interrupted = wait_repeat(mon, start, own, reply_ts);
+        if (interrupted) break;
     }
     /* Always release, including on cancellation or a failed repeat. */
     struct cec_msg release = {.len=2, .msg={0x05, 0x45}};
@@ -92,13 +112,18 @@ static int press(int fd, int mon, unsigned char cmd, uint64_t *own, uint64_t *re
         struct cec_msg retry = {.len=2, .msg={0x05, 0x45}};
         if (!transmit(fd, &retry)) return -1;
     }
-    if (drain(mon, own, reply_ts)) ok = 0;
-    return event(ok ? 'D' : 'E', 0);
+    if (interrupted < 0) return -1;
+    int rc = drain(mon, own, reply_ts);
+    if (rc < 0) return -1;
+    return event(interrupted || rc ? 'E' : 'D', 0);
 }
 
 int main(int argc, char **argv) {
     /* A lost stdout reader during a hold must not prevent release. */
-    signal(SIGPIPE, SIG_IGN);
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return 1;
+    /* A stalled parent must never block a release behind a status write. */
+    int flags = fcntl(1, F_GETFL);
+    if (flags < 0 || fcntl(1, F_SETFL, flags | O_NONBLOCK)) return 1;
     int mon = open("/dev/cec0", O_RDONLY | O_NONBLOCK);
     struct cec_caps caps = {0};
     uint32_t mode = CEC_MODE_MONITOR;
@@ -111,9 +136,16 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--probe"))
         return write(1, fd < 0 ? "R" : "W", 1) == 1 ? 0 : 1;
     if (argc != 1) return 1;
+    sigset_t shutdown, previous;
+    sigemptyset(&shutdown);
+    sigaddset(&shutdown, SIGTERM);
+    sigaddset(&shutdown, SIGINT);
+    sigaddset(&shutdown, SIGHUP);
     for (;;) {
-        struct pollfd fds[] = {{0, POLLIN, 0}, {mon, POLLIN, 0}};
-        if (poll(fds, 2, -1) < 0 || (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))) return 1;
+        struct pollfd fds[] = {{0, POLLIN, 0}, {mon, POLLIN, 0}, {1, 0, 0}};
+        if (poll(fds, 3, -1) < 0 || fds[2].revents ||
+            (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))) return 1;
+        if (fds[0].revents & (POLLHUP | POLLERR | POLLNVAL)) return 0;
         int interrupted = drain(mon, &own, &reply_ts);
         if (interrupted < 0) return 1;
         if (!fds[0].revents) continue;
@@ -123,7 +155,10 @@ int main(int argc, char **argv) {
         if (cmd == '?') {
             if (query(fd, &reply_ts)) return 1;
         } else if (cmd == '+' || cmd == '-' || cmd == '3' || cmd == '6' || cmd == '7' || cmd == '8') {
-            if (interrupted ? event('E', 0) : press(fd, mon, cmd, &own, &reply_ts)) return 1;
+            /* Defer shutdown until the key is released, never across idle poll. */
+            if (sigprocmask(SIG_BLOCK, &shutdown, &previous)) return 1;
+            int rc = interrupted || stopping() ? event('E', 0) : press(fd, mon, cmd, &own, &reply_ts);
+            if (sigprocmask(SIG_SETMASK, &previous, NULL) || rc) return 1;
         }
     }
 }

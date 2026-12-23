@@ -10,6 +10,10 @@ Turn on **Show the sound system's volume** under **Audio**. Glasshouse uses a pa
 
 **Adaptive volume slider (experimental)** requires a writable adapter. On a TV with a log, the log still supplies the displayed level and the helper checks movements independently. An estimated level on the bar never triggers a press. Start with a small decrease and keep the remote handy. A hold can move farther than requested. The controller starts from a real reading at most two seconds old or requests a fresh one. A single tap waits up to 900 ms after release for its report before asking. Once it learns the step, it can send up to three separate taps before checking again. Only decreases use holds.
 
+## Cancelling a hold
+
+The helper checks for cancellation before each repeat, even if the previous transmission took the full 200 ms interval. It defers SIGTERM, SIGINT and SIGHUP until it has attempted release. A stalled output pipe, a monitor error or 64 consecutive frames without an empty queue stops the helper after release. A failed release gets one retry. A disconnected adapter, a blocked kernel call or SIGKILL can still prevent delivery.
+
 ## Deploying from source
 
 For an SSH deployment without the packaged helper, run these commands from the checkout root after deploying the server. Replace `TV` with the TV's address. The temporary filename lets a running reader finish with the old binary. Reopen the Audio tab once Glasshouse detects the helper.
