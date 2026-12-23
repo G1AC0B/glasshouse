@@ -225,7 +225,7 @@ function canSetTarget() {
 }
 
 function setTarget(value, done) {
-  if (!canSetTarget()) return done({ok: false});
+  if (!canSetTarget()) return done({ok: false, reason: 'unavailable'});
   device.setVolume(value, done);
 }
 

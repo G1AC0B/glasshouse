@@ -11,7 +11,7 @@ var STEPS = [0.5, 1, 2];
 var LEARN_KEYS = 40;
 // Keys counted before a step is taken from them.
 var LEARN_FROM = 4;
-// Where each key is shown at once: a report behind what is shown, in the way
+// A delayed report behind the last displayed step, in the way
 // the keys are going, answers a key already passed, and is held back until
 // SETTLE_MS after the last key or report, when the last report is shown.
 var SETTLE_MS = 700;
@@ -114,6 +114,10 @@ function create(opts) {
       keySeen = true;
       // Only from a level reported first; the next report corrects any drift.
       if (reported < 0) return;
+      if (settleTimer) {
+        if (lastDir === r.step) armSettle();
+        else cancelSettle();
+      }
       keys += r.step;
       lastDir = r.step;
       current = Math.max(0, Math.min(100, current + r.step * stepSize));
@@ -122,7 +126,6 @@ function create(opts) {
       if (wait <= 0) {
         // Each key, one back to the reported level among them, which the timer has no need to show.
         cancelStep();
-        if (settleTimer) armSettle();
         emit(shownLevel(), false);
       } else if (!stepTimer) {
         stepTimer = setTimeout(showStep, wait);
@@ -130,18 +133,18 @@ function create(opts) {
       }
       return;
     }
-    cancelStep();
-    var immediate = learnKeys >= LEARN_FROM && learnedWaitMs <= 0;
-    if (!confirmed && immediate && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
+    if (!confirmed && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
       // Behind the keys already shown: the bar does not go back. The keys it
       // has not answered yet are counted from it, to the level shown. Nothing
       // is learned from it: it answers fewer keys than were sent.
       reported = r.level;
-      current = lastShown;
-      keys = Math.round((lastShown - r.level) / stepSize);
+      // Keep any later keys still waiting for the display timer.
+      if (!stepTimer) current = lastShown;
+      keys = lastDir * Math.max(1, Math.round(Math.abs(current - r.level) / stepSize));
       armSettle();
       return;
     }
+    cancelStep();
     learn(r.level);
     cancelSettle();
     reported = r.level;

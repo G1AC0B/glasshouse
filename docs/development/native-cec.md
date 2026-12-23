@@ -8,7 +8,7 @@ Glasshouse runs `bin/cecvolume --probe` when the helper and device exist. The pr
 
 Turn on **Show the sound system's volume** under **Audio**. Glasshouse prefers the LG log, then the monitor, then a paired Sonos. When following the monitor over ARC, Glasshouse requests the initial level if the adapter can transmit. Otherwise the first audio status report supplies the level. The same code estimates levels between reports for both CEC sources. Check the displayed volume and mute with the usual remote.
 
-**Adaptive volume slider (experimental)** requires a writable adapter. On a TV with a log, the log still supplies the displayed level and the helper checks movements independently. An estimated level on the bar never triggers a press. Start with a small decrease and keep the remote handy. A hold can move farther than requested. Upward changes use individual taps.
+**Adaptive volume slider (experimental)** requires a writable adapter. On a TV with a log, the log still supplies the displayed level and the helper checks movements independently. An estimated level on the bar never triggers a press. Start with a small decrease and keep the remote handy. A hold can move farther than requested. The controller starts from a real reading at most two seconds old or requests a fresh one. A single tap waits up to 900 ms after release for its report before asking. Once it learns the step, it can send up to three separate taps before checking again. Only decreases use holds.
 
 ## Deploying from source
 

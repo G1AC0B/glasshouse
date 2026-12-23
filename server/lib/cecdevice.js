@@ -4,6 +4,11 @@ var fs = require('fs');
 var childProcess = require('child_process');
 var target = require('./cectarget');
 var levels = require('./ceclevel');
+var now = require('./util').monotonicMs;
+// On the C1 a single key was reported after 914-927 ms, including the
+// press and release. A separate status query cost another 660 ms.
+var REPORT_WAIT = 900;
+var RECENT_MS = 2000;
 var executable = __dirname + '/../bin/cecvolume';
 var launch, writable, session, pathsReady, probe, changed;
 var mode = '', checking = false, retryAt = 0, watchTimer = null, generation = 0;
@@ -86,7 +91,7 @@ function canSet() {
 }
 
 function disableControl() {
-  if (session) cancel(session);
+  if (session) cancel(session, 'disabled');
 }
 
 function unavailable() {
@@ -94,14 +99,14 @@ function unavailable() {
   setMode('');
 }
 
-function cancel(s) {
+function cancel(s, reason) {
   if (!s.job) return;
   var job = s.job;
   s.job = null;
   clearTimeout(job.deadline);
   clearTimeout(job.timer);
   if (job.pressing && !s.closed) s.child.stdin.write('x');
-  job.done({ok: false});
+  job.done({ok: false, reason: reason, level: s.level});
 }
 
 function stop() {
@@ -110,7 +115,7 @@ function stop() {
   if (!s) return;
   s.closed = true;
   s.tracker.stop();
-  cancel(s);
+  cancel(s, 'session-ended');
   clearTimeout(s.retry);
   // EOF wakes the helper even in a hold, so it can release before exiting.
   s.child.stdin.end();
@@ -118,8 +123,9 @@ function stop() {
 
 function lost(s) {
   s.ready = false;
+  s.fresh = false;
   s.model = target.profile();
-  cancel(s);
+  cancel(s, 'missing-status');
   s.tracker.stop();
   if (!s.closed) s.tracker = levels.create(s.opts);
   s.opts.onLevel({level: -1, muted: false});
@@ -129,9 +135,10 @@ function receive(s, kind, value) {
   if (session !== s) return;
   var job = s.job;
   if (kind === 'K') {
+    s.fresh = false;
     var key = levels.key(value);
     if (key) s.tracker.receive(key);
-    return cancel(s);
+    return cancel(s, 'remote-key');
   }
   if (kind === 'E') {
     lost(s);
@@ -146,9 +153,21 @@ function receive(s, kind, value) {
   if (kind === 'D') {
     if (!job || !job.pressing) return;
     job.pressing = false;
+    // Each tap has its own release. Stop the batch at a new destination,
+    // a conflicting report or a change of output.
+    if (job.remaining && job.planned === job.target && canSet() &&
+        (job.target - s.level) * job.direction > 0) {
+      job.remaining--;
+      job.sent++;
+      job.pressing = true;
+      s.child.stdin.write(job.command);
+      return;
+    }
     job.timer = setTimeout(function () {
-      if (s.job === job) s.child.stdin.write('?');
-    }, 650);
+      if (s.job !== job) return;
+      job.query = true;
+      s.child.stdin.write('?');
+    }, job.single ? REPORT_WAIT : 250);
     return;
   }
   if (kind !== 'R' && kind !== 'L') return;
@@ -159,18 +178,21 @@ function receive(s, kind, value) {
   s.ready = true;
   s.retries = 0;
   s.muted = report.muted;
+  s.level = level;
+  s.received = now();
+  s.fresh = !job;
   s.tracker.receive(report, kind === 'R');
-  // Only requested replies confirm movement, never the bar's estimated level.
   if (!job || s.job !== job) return;
-  if (s.muted) return cancel(s);
-  if (kind !== 'R' || job.pressing) return;
-  if (job.first === undefined) {
-    job.first = level;
-    job.timer = setTimeout(function () {
-      if (s.job === job) s.child.stdin.write('?');
-    }, 200);
-  } else if (job.first !== level) cancel(s);
-  else job.next(level);
+  if (s.muted) return cancel(s, 'muted');
+  // A single released key can be confirmed by its own report. A held key
+  // can still accelerate after a report, so always query after its release.
+  if (job.pressing) return;
+  if (job.query) {
+    if (kind !== 'R') return;
+  } else if (!job.single || (level - job.before) * job.direction <= 0) return;
+  clearTimeout(job.timer);
+  s.fresh = true;
+  job.next(level, job.sent);
 }
 
 function start(opts) {
@@ -201,29 +223,39 @@ function start(opts) {
 function setVolume(value, done) {
   var s = session;
   if (!canSet() || typeof value !== 'number' || value % 1 !== 0 || value < 0 || value > 100)
-    return done({ok: false});
+    return done({ok: false, reason: 'invalid-target'});
   if (s.job) {
     // Replace the destination at a feedback boundary. Never queue another
     // press while the previous command is still on the bus.
     var previous = s.job.done;
     s.job.done = done;
     s.job.target = value;
-    previous({ok: false});
+    previous({ok: false, reason: 'superseded'});
     return;
   }
-  var job = s.job = {done: done, target: value, pressing: false, deadline: null, timer: null, first: undefined, next: null};
-  job.deadline = setTimeout(function () { if (s.job === job) cancel(s); }, 30000);
+  var job = s.job = {done: done, target: value, pressing: false, deadline: null, timer: null, next: null,
+    before: s.level, direction: 0, planned: value, single: false, query: false, sent: 0, remaining: 0, command: ''};
+  job.deadline = setTimeout(function () { if (s.job === job) cancel(s, 'timeout'); }, 30000);
   target.move(s.model, function () { return job.target; }, function (cmd, next) {
     if (s.job !== job) return;
-    if (!canSet() || session !== s) return cancel(s);
-    job.first = undefined;
+    if (!canSet() || session !== s) return cancel(s, 'disabled');
+    if (cmd === '?' && s.fresh && now() - s.received <= RECENT_MS) return next(s.level);
+    job.query = cmd === '?';
+    job.pressing = !job.query;
     job.next = next;
-    job.pressing = cmd !== '?';
-    s.child.stdin.write(cmd);
-  }, function (ok) {
+    job.before = s.level;
+    job.direction = cmd.charAt(0) === '+' ? 1 : -1;
+    job.planned = job.target;
+    job.single = cmd === '+' || cmd === '-';
+    job.sent = 1;
+    job.remaining = cmd.length - 1;
+    job.command = cmd.charAt(0);
+    s.fresh = false;
+    s.child.stdin.write(job.command);
+  }, function (ok, reason) {
     clearTimeout(job.deadline);
     s.job = null;
-    job.done({ok: ok});
+    job.done({ok: ok, reason: reason, level: s.level});
   });
 }
 

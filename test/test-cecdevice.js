@@ -28,7 +28,7 @@ Subscription.prototype.start = Subscription.prototype.stop = function () {};
 device.init({probe: function (done) { done('W'); }, writable: function () { return writable; },
   pathsReady: function () { return true; }, launch: launch});
 device.detect();
-var muted = [], initial = [];
+var muted = [], initial = [], reasons = [];
 bar.init({cecVolume: require('../server/lib/cecvolume'), learnedWaitMs: function () { return 0; },
   setLevel: function (level, mute, quiet) { if (quiet) initial.push(level); },
   muted: function (level, sonos) { assert.strictEqual(sonos, false); muted.push(level); },
@@ -36,7 +36,7 @@ bar.init({cecVolume: require('../server/lib/cecvolume'), learnedWaitMs: function
 controls.init({config: {allowControl: true}, setSoundSystemTarget: bar.setTarget,
   luna: function () { throw Error('A receiver command must never reach LG setVolume'); }});
 function set(value) {
-  controls.doControl('soundSystemVolume', value, function (r) { results.push(r.ok); });
+  controls.doControl('soundSystemVolume', value, function (r) { results.push(r.ok); reasons.push(r.reason); });
 }
 bar.refresh();
 assert.strictEqual(writes.length, 0);
@@ -75,12 +75,14 @@ set(101);
 set(1.5);
 assert.deepEqual(results, [false,false]);
 results = [];
-set(30);
-set(11);
-assert.strictEqual(results.pop(), false);
-send('R', 21);
+// A stale level costs one read. A new destination before it arrives
+// replaces the pending one without sending a key in the old direction.
 setTimeout(function () {
-  assert.deepEqual(writes, ['?', '?', '?']);
+  set(30);
+  set(11);
+  assert.strictEqual(results.pop(), false);
+  assert.strictEqual(reasons.pop(), 'superseded');
+  assert.deepEqual(writes, ['?', '?']);
   send('R', 21);
   assert.strictEqual(writes.pop(), '6');
   send('L', 16);
@@ -88,43 +90,88 @@ setTimeout(function () {
   send('K', 66);
   assert.strictEqual(writes.pop(), 'x');
   assert.strictEqual(results.pop(), false);
+  assert.strictEqual(reasons.pop(), 'remote-key');
   send('E', 0);
   assert.strictEqual(bar.level(), -1);
   send('L', 21);
+  writes = [];
   set(20);
-  send('R', 21);
+  assert.deepEqual(writes, ['-'], 'use a recent actual level');
+  send('D', 0);
+  send('L', 20);
+  assert.strictEqual(results.pop(), true, 'the report confirms the tap without a query');
+  set(16);
+  send('D', 0);
+  send('D', 0);
+  send('L', 18);
+  send('D', 0);
+  assert.deepEqual(writes, ['-', '-', '-', '-']);
+  assert.strictEqual(results.length, 0);
   setTimeout(function () {
-    send('R', 21);
+    assert.strictEqual(writes.pop(), '?');
+    send('R', 17);
     assert.strictEqual(writes.pop(), '-');
     send('D', 0);
     setTimeout(function () {
-      assert.strictEqual(writes.pop(), '?');
+      assert.strictEqual(writes.pop(), '?', 'missing single tap report gets a query');
+      send('R', 16);
+      assert.strictEqual(results.pop(), true);
+      set(15);
+      output({settings: {soundOutput: 'tv_speaker'}});
+      assert(ended);
+      assert.strictEqual(results.pop(), false);
+      assert.strictEqual(bar.deviceControl(), null);
       send('R', 20);
-      setTimeout(function () {
-        assert.strictEqual(writes.pop(), '?');
-        send('R', 20);
-        assert.strictEqual(results.pop(), true);
-        set(15);
-        send('R', 20);
-        output({settings: {soundOutput: 'tv_speaker'}});
-        assert(ended);
-        assert.strictEqual(results.pop(), false);
-        assert.strictEqual(bar.deviceControl(), null);
-        send('R', 20);
-        set(11);
-        assert.strictEqual(results.pop(), false);
-        assert.strictEqual(bar.level(), -1);
-        output({settings: {soundOutput: 'external_arc_sound_mode_sync'}});
-        assert.strictEqual(writes.pop(), '?');
-        assert.strictEqual(bar.keySeen(), false);
-        assert.strictEqual(bar.level(), -1);
-        send('R', 42);
-        assert.deepEqual(initial, [21, 21, 42]);
-        send('K', 0x42);
-        assert.strictEqual(bar.level(), 42, 'a new session has no learned step');
-        bar.stop();
-        console.log('test-cecdevice.js passed');
-      }, 201);
-    }, 651);
-  }, 201);
-}, 201);
+      set(11);
+      assert.strictEqual(results.pop(), false);
+      assert.strictEqual(bar.level(), -1);
+      output({settings: {soundOutput: 'external_arc_sound_mode_sync'}});
+      assert.strictEqual(writes.pop(), '?');
+      assert.strictEqual(bar.keySeen(), false);
+      assert.strictEqual(bar.level(), -1);
+      send('R', 42);
+      assert.deepEqual(initial, [21, 21, 42]);
+      send('K', 0x42);
+      assert.strictEqual(bar.level(), 42, 'a new session has no learned step');
+      bar.stop();
+      testUpwardTarget();
+    }, 901);
+  }, 251);
+}, 2001);
+
+// Replay a 23 to 32 request with the C1's query and release times. Delayed
+// intermediate reports must not start another group while a query is pending.
+function testUpwardTarget() {
+  writes = [];
+  writable = true;
+  bar.refresh();
+  output({settings: {soundOutput: 'external_arc'}});
+  send('R', 23);
+  var level = 23, queries = 0, taps = 0;
+  child.stdin.write = function (cmd) {
+    if (cmd === '?') {
+      queries++;
+      setTimeout(function () { send('R', level); }, 660);
+      return;
+    }
+    assert.strictEqual(cmd, '+');
+    assert(++taps <= 9);
+    setTimeout(function () {
+      var atRelease = ++level;
+      send('D', 0);
+      setTimeout(function () { send('L', atRelease); }, 760);
+    }, 162);
+  };
+  setTimeout(function () {
+    var started = Date.now();
+    bar.setTarget(32, function (answer) {
+      assert.strictEqual(answer.ok, true);
+      assert.strictEqual(level, 32);
+      assert.strictEqual(taps, 9);
+      assert.strictEqual(queries, 3);
+      console.log('Simulated 23 to 32: ' + (Date.now() - started) + ' ms');
+      bar.stop();
+      console.log('test-cecdevice.js passed');
+    });
+  }, 2100);
+}

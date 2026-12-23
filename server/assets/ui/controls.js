@@ -389,6 +389,8 @@ async function sendCommand(action, value, btn, again) {
     });
     setBusy(true, 'rx');
     const j = await r.json();
+    // A newer slider destination owns the pending adjustment and its result.
+    if (action === 'soundSystemVolume' && j.reason === 'superseded') return j;
     if (!j.ok) {
       clearLease(action);
       showErr(j.error || t('common.actionFailed', 'Action failed'));
