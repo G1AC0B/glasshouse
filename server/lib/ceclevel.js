@@ -33,10 +33,12 @@ function create(opts) {
   var current = -1;            // the level last reported, stepped by the TV's volume keys since; -1 not known
   var reported = -1;           // the level last reported; -1 not known
   var keys = 0;                // volume keys sent since that report, up less down
+  var presses = 0;             // actual key frames, including changes of direction
   var keySeen = false;         // the TV has sent a volume key since the start
   var stepSize = 1;            // how far the receiver moves for one key, as learned
   var learnKeys = 0;           // keys and levels moved over the reports learned from
   var learnMoved = 0;
+  var doubleSteps = 0;
   var stepWaitMs = typeof opts.stepWaitMs === 'number' ? opts.stepWaitMs : STEP_WAIT_MS;
   var learnedWaitMs = typeof opts.learnedWaitMs === 'number' ? opts.learnedWaitMs : stepWaitMs;
   var stepTimer = null;
@@ -56,15 +58,21 @@ function create(opts) {
   function learn(level) {
     if (reported < 0 || !keys) return;
     if (level === 0 || level === 100 || reported === 0 || reported === 100) return;
-    learnKeys += Math.abs(keys);
-    learnMoved += keys > 0 ? level - reported : reported - level;
+    var count = Math.abs(keys);
+    var moved = keys > 0 ? level - reported : reported - level;
+    // A held key can move 16 levels in eight repeats. Only reports for
+    // individual keys can establish that a tap moves two levels.
+    if (count !== presses || moved < 0 || moved > Math.max(2, count)) return;
+    if (count === 1) doubleSteps = moved === 2 ? doubleSteps + 1 : 0;
+    learnKeys += count;
+    learnMoved += moved;
     if (learnKeys < LEARN_FROM) return;
     var ratio = learnMoved / learnKeys;
     var best = STEPS[0];
     for (var i = 1; i < STEPS.length; i++) {
       if (Math.abs(STEPS[i] - ratio) < Math.abs(best - ratio)) best = STEPS[i];
     }
-    stepSize = best;
+    stepSize = best === 2 && doubleSteps < LEARN_FROM ? 1 : best;
     if (learnKeys > LEARN_KEYS) { learnKeys /= 2; learnMoved /= 2; }
   }
 
@@ -93,6 +101,7 @@ function create(opts) {
     if (reported < 0) return;
     current = reported;
     keys = 0;
+    presses = 0;
     if (reported !== lastShown) emit(reported, false);
   }
 
@@ -118,6 +127,7 @@ function create(opts) {
         if (lastDir === r.step) armSettle();
         else cancelSettle();
       }
+      presses++;
       keys += r.step;
       lastDir = r.step;
       current = Math.max(0, Math.min(100, current + r.step * stepSize));
@@ -133,7 +143,10 @@ function create(opts) {
       }
       return;
     }
-    if (!confirmed && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
+    // A one-level reply to a single key can disprove a learned double
+    // step. Treating it as a late hold report would keep that step forever.
+    var singleStep = presses === 1 && stepSize === 2 && r.level === reported + lastDir;
+    if (!singleStep && !confirmed && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
       // Behind the keys already shown: the bar does not go back. The keys it
       // has not answered yet are counted from it, to the level shown. Nothing
       // is learned from it: it answers fewer keys than were sent.
@@ -145,11 +158,12 @@ function create(opts) {
       return;
     }
     cancelStep();
-    learn(r.level);
+    if (!settleTimer && !confirmed && !r.muted) learn(r.level);
     cancelSettle();
     reported = r.level;
     current = r.level;
     keys = 0;
+    presses = 0;
     lastShown = r.level;
     if (onLevel) onLevel(r);
   }
