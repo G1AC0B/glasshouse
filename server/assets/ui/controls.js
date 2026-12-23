@@ -370,6 +370,16 @@ function renderKeyboardHint(d) {
 
 // btn: the button pressed, where no event says. again: a held button's repeat, whose TV reading waits for the release.
 async function sendCommand(action, value, btn, again) {
+  // A relative press would interrupt the receiver at its intermediate level.
+  if (action === 'volumeStep') {
+    const pending = getLease('soundSystemVolume');
+    if (pending && !pending.confirmed) {
+      const next = Math.max(0, Math.min(100, pending.value + Number(value)));
+      if (next === pending.value) return { ok: true };
+      action = 'soundSystemVolume';
+      value = applyLiveVolume(next);
+    }
+  }
   let triggerBtn = btn || null;
   if (!triggerBtn && typeof window !== 'undefined' && window.event && window.event.target && window.event.target.closest) {
     triggerBtn = window.event.target.closest('button');

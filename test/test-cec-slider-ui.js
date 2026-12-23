@@ -9,7 +9,7 @@ function part(file, start, end) {
   assert(a >= 0 && b > a, file);
   return src.slice(a, b);
 }
-var now = 1, nodes = {}, replies = [], errors = [];
+var now = 1, nodes = {}, replies = [], errors = [], commands = [];
 function noop() {}
 function q(id) {
   if (!nodes[id]) nodes[id] = {
@@ -24,7 +24,7 @@ var ui = vm.createContext({q: q, Date: {now: function () { return now; }}, aslee
   setTimeout: noop, tick: noop, setBusy: noop, clearErr: noop, remoteView: false,
   showErr: function (msg) { errors.push(msg); }, api: String, t: function (key, text) { return text; },
   fetch: function (url, opts) {
-    assert.strictEqual(JSON.parse(opts.body).action, 'soundSystemVolume');
+    commands.push(JSON.parse(opts.body));
     return new Promise(function (resolve, reject) {
       replies.push(function (response) {
         if (!response) return reject(new Error('offline'));
@@ -104,5 +104,34 @@ first.then(function () {
   return expired;
 }).then(function () {
   report(25, 25);
+  report(20, 20);
+  var moving = choose(30);
+  report(22, 30);
+  var taps = [moving];
+  [-1, 1, 1].forEach(function (step, i) {
+    var expected = 29 + i;
+    taps.push(ui.sendCommand('volumeStep', step));
+    assert.deepStrictEqual(commands[commands.length - 1], {action: 'soundSystemVolume', value: expected});
+    assert.strictEqual(q('vol-slider').value, expected);
+    report(22, expected);
+    replies.shift()({ok: false, reason: 'superseded'});
+  });
+  replies.shift()({ok: true});
+  return Promise.all(taps);
+}).then(function () {
+  report(31, 31);
+  checkBusy(false);
+  var normal = ui.sendCommand('volumeStep', -1);
+  assert.deepStrictEqual(commands.pop(), {action: 'volumeStep', value: -1});
+  replies.shift()({ok: true});
+  return normal;
+}).then(function () {
+  var zero = choose(0);
+  var count = commands.length;
+  ui.sendCommand('volumeStep', -1);
+  assert.strictEqual(commands.length, count);
+  replies.shift()({ok: true});
+  return zero;
+}).then(function () {
   console.log('test-cec-slider-ui.js passed');
 }).catch(function (e) { console.error(e); process.exitCode = 1; });
