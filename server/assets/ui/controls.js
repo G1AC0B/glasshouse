@@ -685,20 +685,20 @@ function initVolSlider() {
   wrap.addEventListener('pointercancel', cancelVol);
 
   slider.addEventListener('keydown', async e => {
-    let step = 0;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') step = 1;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') step = -1;
-    else if (e.key === 'PageUp') step = 10;
-    else if (e.key === 'PageDown') step = -10;
-    else if (e.key === 'Home') step = -100;
-    else if (e.key === 'End') step = 100;
-    if (step !== 0) {
-      e.preventDefault();
-      const current = Number(slider.value) || 0;
-      const next = Math.max(0, Math.min(100, current + step));
-      applyLiveVolume(next);
-      await submitVolume(next);
-    }
+    const current = Number(slider.value) || 0;
+    let next;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = current - 1;
+    else if (e.key === 'PageUp') next = current + 10;
+    else if (e.key === 'PageDown') next = current - 10;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 100;
+    else return;
+
+    e.preventDefault();
+    next = Math.max(0, Math.min(100, next));
+    applyLiveVolume(next);
+    await submitVolume(next);
   });
 
   const hdrVol = q('hdr-vol');
