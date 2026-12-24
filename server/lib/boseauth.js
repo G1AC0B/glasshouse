@@ -11,6 +11,8 @@ var util = require('./util');
 var CLIENT_ID = 'e284648d-3009-47eb-8e74-670c5330ae54';
 var AZURE = 'myboseid.bose.com';
 var BOSE = 'id.api.bose.io';
+var POLICY_PATH = '/boseprodb2c.onmicrosoft.com/B2C_1A_MBI_SUSI/oauth2/v2.0/';
+var SCOPE = 'openid email profile offline_access ' + CLIENT_ID;
 var EARLY = 15 * 60 * 1000;
 
 function expiry(token) {
@@ -26,12 +28,12 @@ function expiry(token) {
 function post(host, path, body, headers, done) {
   var req, ended = false;
   var timer = setTimeout(function () { finish('timeout'); }, 10000);
-  function finish(error, result) {
+  function finish(error, result, code) {
     if (ended) return;
     ended = true;
     clearTimeout(timer);
     if (error && req) req.abort();
-    done(error, result);
+    done(error, result, code);
   }
   function failed(err) {
     var code = err && err.code;
@@ -59,8 +61,10 @@ function post(host, path, body, headers, done) {
       res.on('end', function () {
         var reply;
         try { reply = JSON.parse(data); } catch (e) { return failed(); }
-        if (host === AZURE && reply && reply.error === 'invalid_grant') return finish('login');
-        if (status === 400 || !reply) return finish('http');
+        // Only Azure's error number is passed on: its text can repeat what was sent.
+        var code = /^AADB2C\d{1,8}/.exec(String(reply && reply.error_description || ''));
+        if (host === AZURE && reply && reply.error === 'invalid_grant') return finish('login', null, code && code[0]);
+        if (status === 400 || !reply) return finish('http', null, code && code[0]);
         finish(null, reply);
       });
     });
@@ -69,16 +73,26 @@ function post(host, path, body, headers, done) {
   } catch (e) { failed(); }
 }
 
-function renew(refreshToken, done) {
-  post(AZURE, '/boseprodb2c.onmicrosoft.com/B2C_1A_MBI_SUSI/oauth2/v2.0/token',
-    querystring.stringify({client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: refreshToken}),
+function requestToken(fields, done) {
+  fields.client_id = CLIENT_ID;
+  post(AZURE, POLICY_PATH + 'token', querystring.stringify(fields),
     {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}, done);
+}
+
+function renew(refreshToken, done) {
+  requestToken({grant_type: 'refresh_token', refresh_token: refreshToken}, done);
+}
+
+// The code from a sign-in in the browser (lib/boselogin), for the first tokens.
+function redeem(code, verifier, redirect, done) {
+  requestToken({grant_type: 'authorization_code', code: code, code_verifier: verifier,
+    redirect_uri: redirect, scope: SCOPE}, done);
 }
 
 function exchange(idToken, apiKey, done) {
   post(BOSE, '/id-jwt-core/idps/aad/B2C_1A_MBI_SUSI/token',
     JSON.stringify({client_id: CLIENT_ID, grant_type: 'id_token', id_token: idToken,
-      scope: 'openid email profile offline_access ' + CLIENT_ID}),
+      scope: SCOPE}),
     {'Content-Type': 'application/json', 'X-ApiKey': apiKey, 'X-Api-Version': '1',
       'X-Software-Version': '1', 'X-Library-Version': '1'}, done);
 }
@@ -226,3 +240,10 @@ function start(file, config, opts) {
 }
 
 exports.start = start;
+exports.expiry = expiry;
+exports.renew = renew;
+exports.redeem = redeem;
+exports.exchange = exchange;
+exports.CLIENT_ID = CLIENT_ID;
+exports.SCOPE = SCOPE;
+exports.AUTHORIZE_URL = 'https://' + AZURE + POLICY_PATH + 'authorize';

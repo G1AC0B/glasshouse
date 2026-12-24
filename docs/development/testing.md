@@ -185,6 +185,12 @@ for authentication, so a successful read requires renewal on the TV.
 Expect a renewal message followed by the speaker's level and mute state.
 The five temporary files should extract without timestamp warnings.
 
+`test-boselogin.js` checks the sign-in on Bose's own page: that only the address
+it ends on is taken, for the sign-in started last, and that its code is sent
+once with the matching verifier. To try it against Bose, run
+`node scripts/bose-login.js` on a computer. It prints how long each token lasts,
+never a token, and saves nothing.
+
 `test-bose.js` simulates the soundbar's TLS socket to check certificate
 pinning, TLS curve selection, split replies, rejected tokens, volume and mute, invalid levels
 and absolute writes only while following the soundbar. A CEC log appearing
