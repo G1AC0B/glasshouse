@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 
 LIB = Path(__file__).resolve().parents[1] / "server" / "lib"
 REMOTE = r"""
@@ -58,12 +59,14 @@ check();
 
 def bundle(config):
     stream = io.BytesIO()
+    timestamp = int(time.time())
     with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         files = {name: (LIB / name).read_bytes() for name in ("bose.js", "boseauth.js", "util.js")}
         files["bose.json"] = json.dumps(config).encode()
         files["check.js"] = CHECK.encode()
         for name, data in files.items():
             entry = tarfile.TarInfo(name)
+            entry.mtime = timestamp
             entry.mode = 0o600
             entry.size = len(data)
             archive.addfile(entry, io.BytesIO(data))
