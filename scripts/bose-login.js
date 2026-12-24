@@ -15,8 +15,6 @@ var readline = require('readline');
 var auth = require('../server/lib/boseauth');
 var login = require('../server/lib/boselogin');
 
-// The Bose app's own public key, as in pybose's BoseAuth.
-var API_KEY = '67616C617061676F732D70726F642D6D61647269642D696F73';
 // Long enough apart for a fixed end date to show in the second answer.
 var RENEW_AFTER_MS = 20000;
 
@@ -85,7 +83,7 @@ function renewed(first) {
       if (before === null || after === null) console.log('=> Bose does not say how long it lasts.');
       else if (before - after >= RENEW_AFTER_MS / 2000) console.log('=> The end date is fixed: signing in again will be needed then.');
       else console.log('=> The time starts again at each renewal. A longer overall limit cannot be ruled out from here.');
-      auth.exchange(second.id_token || first.id_token, API_KEY, function (err2, access) {
+      auth.exchange(second.id_token || first.id_token, auth.API_KEY, function (err2, access) {
         if (err2) return fail('control token', err2);
         var until = auth.expiry(String(access.access_token || ''));
         if (!until) return fail('control token', 'no expiry in it');

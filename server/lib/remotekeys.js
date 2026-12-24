@@ -1288,8 +1288,8 @@ function setSpeakerVolumeBar(on, cb) {
   });
 }
 
-// A Sonos was paired or removed: a setting kept on takes effect or stops, as the TV has a source for it.
-function sonosChanged() {
+// A network soundbar was paired, removed or signed out: a setting kept on takes effect or stops, as the TV has a source for it.
+function soundbarChanged() {
   if (!lunaFn || !readStoredSpeakerBar()) return;
   applyAny(function (ok) {
     if (!ok) console.log('remotekeys: the TV did not take the sound system volume change');
@@ -4472,7 +4472,7 @@ module.exports = {
   homeAdjustLast: homeAdjustLast,
   setBrightnessBarStyle: setBrightnessBarStyle,
   setSpeakerVolumeBar: setSpeakerVolumeBar,
-  sonosChanged: sonosChanged,
+  soundbarChanged: soundbarChanged,
   setVolumeStyle: setVolumeStyle,
   haVoiceOn: haVoiceOn,
   haVoiceKeys: haVoiceKeys,

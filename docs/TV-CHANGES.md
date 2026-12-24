@@ -460,17 +460,21 @@ settings.
 
 Color assignments are kept with the other keys in `/var/lib/tvweb/remotekeys.json`, included in settings backups and retained by the updater. While a color is assigned, the existing remote-button worker reads the physical key and the server launches the saved app or input. No native library, LG mapping or filter chain is changed. The original key still reaches LG and the foreground app. **As LG has it** removes that shortcut; `tvwebctl restore-keys` clears all shortcuts and releases the reader when no other feature needs it.
 
-### Bose Smart Soundbars
+### Bose soundbars
 
-An optional owner-only `/var/lib/tvweb/bose.json` holds the private IPv4
-address, device ID, certificate fingerprint and control token. Pairing with
-`scripts/bose-pair.py --install` also stores the Azure refresh token and Bose
-client API key. The server contacts `myboseid.bose.com` and `id.api.bose.io`
-over HTTPS for renewal, saving each rotated token before the second request.
-The password stays on the computer. Treat this file as a secret. While following
-ARC without a CEC log, Glasshouse reads volume and mute over TLS on port 8082
-and sends absolute volume changes from the web dashboard. Delete the file
-and restart Glasshouse to stop using it.
+Connecting one on the Audio tab looks for it over mDNS and saves its private
+IPv4 address, device ID, name, certificate fingerprint, control token, Azure
+refresh token and the Bose app's public client key in `/var/lib/tvweb/bose.json`,
+which only root can read. The tokens are never shown on a dashboard and are not
+in backups. Treat this file as a secret.
+
+The password is entered on Bose's website and never reaches the TV. The server
+contacts `myboseid.bose.com` and `id.api.bose.io` over HTTPS to sign in and to
+renew, saving each rotated token before the second request. While following ARC
+without a CEC log, it reads volume and mute over TLS on port 8082, and sends the
+level chosen on the web dashboard's slider. The soundbar signs its own
+certificate: the one seen when it is connected is trusted, and any other is
+refused from then on. **Remove** deletes the file.
 
 ### Sonos soundbars
 

@@ -809,9 +809,15 @@ function detectRemotes(cb) {
   });
 }
 var boseDriver = require('./lib/bose');
-var boseBar = CLI_MODE ? null : boseDriver.load(__dirname + '/bose.json', {ready: networkVolume.readFirst});
+var boseSetup = require('./lib/bosesetup');
+if (!CLI_MODE) {
+  boseSetup.init({ file: __dirname + '/bose.json', ready: networkVolume.readFirst,
+    changed: function () { remoteKeys.soundbarChanged(); networkVolume.readFirst(); } });
+}
 
+// The soundbar connected on the Audio tab, a Bose before a Sonos, or null.
 function pairedSoundbar() {
+  var boseBar = boseSetup.target();
   if (boseBar) return boseBar;
   return CONFIG.sonos && CONFIG.sonos.id ? CONFIG.sonos : null;
 }
@@ -900,7 +906,8 @@ remoteKeys.init({ cecLog: cecVolume.hasLog, soundbarPaired: function () { return
 volumeOverlay.init({ luna: luna, stateDir: __dirname, keySeen: speakerBar.keySeen,
   surfaceTone: function () { return glasshouseHome ? glasshouseHome.surfaceTone() : 'graphite'; },
   installApp: function (action, cb) { tvApp(action, cb, 'inputbar-app'); } });
-networkVolume.init({ driver: boseBar ? boseDriver : require('./lib/sonos'),
+networkVolume.init({ driver: require('./lib/sonos'),
+  driverFor: function (bar) { return bar && bar === boseSetup.target() ? boseDriver : null; },
   subscription: lunaTransport.Subscription, target: pairedSoundbar });
 speakerBar.init({ cecVolume: cecVolume, networkVolume: networkVolume, subscription: lunaTransport.Subscription,
   setLevel: function (level, muted, quiet) { remoteKeys.setSpeakerVolume(level, null, muted, quiet); },

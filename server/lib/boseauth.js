@@ -9,6 +9,8 @@ var util = require('./util');
 // The two fixed endpoints and client metadata follow pybose's BoseAuth.
 // Only the identity provider receives the long-lived refresh token.
 var CLIENT_ID = 'e284648d-3009-47eb-8e74-670c5330ae54';
+// The Bose app's own public key, the same for everyone.
+var API_KEY = '67616C617061676F732D70726F642D6D61647269642D696F73';
 var AZURE = 'myboseid.bose.com';
 var BOSE = 'id.api.bose.io';
 var POLICY_PATH = '/boseprodb2c.onmicrosoft.com/B2C_1A_MBI_SUSI/oauth2/v2.0/';
@@ -116,6 +118,8 @@ function save(file, config) {
 
 // A read never waits for the cloud. The next key can use the renewed token,
 // but an absolute write must not run after the TV has switched outputs.
+// opts.fresh: the token has just been issued, so it is not renewed at once.
+// opts.lost(): the sign-in was refused and the last token has run out.
 function start(file, config, opts) {
   opts = opts || {};
   var now = opts.now || Date.now;
@@ -124,7 +128,9 @@ function start(file, config, opts) {
   var address = opts.address || util.localAddress4;
   var ready = opts.ready || function () {};
   var expires = expiry(config.token);
-  var waking = true, waitingForNetwork = false, networkDelay = 1000;
+  var lost = opts.lost || function () {};
+  var rejected = false, stopped = false;
+  var waking = !opts.fresh, waitingForNetwork = false, networkDelay = 1000;
   var busy = false, blocked = false, timer, retryAt = 0, delay = 30000;
   var dirty = false;
   var savedRefresh = config.azureRefreshToken;
@@ -139,6 +145,10 @@ function start(file, config, opts) {
     busy = false;
     if (reason === 'login') {
       blocked = true;
+      rejected = true;
+      clearTimeout(timer);
+      timer = schedule(lost, Math.max(0, Math.min(expires - now(), 2147483647)));
+      if (timer && timer.unref) timer.unref();
       return log('Bose: refresh token rejected. Sign in again.');
     }
     if (!retryAt) log('Bose: token renewal failed (' + reason + '), will retry.');
@@ -169,6 +179,7 @@ function start(file, config, opts) {
   }
 
   function receivedAccess(err, reply) {
+    if (stopped) return;
     if (err) return retry(err);
     var token = reply.access_token;
     var until = expiry(token);
@@ -185,6 +196,7 @@ function start(file, config, opts) {
   }
 
   function receivedIdentity(err, reply) {
+    if (stopped) return;
     if (err) return retry(err);
     // A restart or a failed second request must not lose the rotated token.
     if (typeof reply.refresh_token === 'string' && reply.refresh_token.length) {
@@ -235,8 +247,17 @@ function start(file, config, opts) {
     return !waitingForNetwork && expires > now() ? config.token : null;
   }
 
+  // The soundbar was removed or paired again.
+  function stop() {
+    stopped = true;
+    blocked = true;
+    clearTimeout(timer);
+  }
+
   check();
-  return {current: current, onWake: onWake};
+  return {current: current, onWake: onWake, stop: stop,
+    signedOut: function () { return rejected; },
+    usable: function () { return !rejected || expires > now(); }};
 }
 
 exports.start = start;
@@ -244,6 +265,8 @@ exports.expiry = expiry;
 exports.renew = renew;
 exports.redeem = redeem;
 exports.exchange = exchange;
+exports.save = save;
+exports.API_KEY = API_KEY;
 exports.CLIENT_ID = CLIENT_ID;
 exports.SCOPE = SCOPE;
 exports.AUTHORIZE_URL = 'https://' + AZURE + POLICY_PATH + 'authorize';

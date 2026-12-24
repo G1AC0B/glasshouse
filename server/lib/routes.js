@@ -36,6 +36,8 @@ var soundbar = require('./soundbar');
 var soundbarChanging = false;
 /** @type {typeof import('./sonos')} */
 var sonos = require('./sonos');
+/** @type {typeof import('./bosesetup')} */
+var boseSetup = require('./bosesetup');
 var sonosChanging = false;
 // The Sonos part of the TV's Audio page, from the last read. A poll answers
 // with it at once and starts the next read, so a bar that is off the network
@@ -434,6 +436,11 @@ function readSonos(target, done) {
   });
 }
 
+function handleBose(req, res) {
+  boseSetup.handle(req, res, {send: send, readJsonBody: readJsonBody, hostAllowed: hostAllowed,
+    writable: !!config.allowControl});
+}
+
 function handleSonos(req, res) {
   function reply(status, reason, device) {
     var paired = config.sonos || {};
@@ -460,7 +467,7 @@ function handleSonos(req, res) {
         sonosChanging = false;
         if (err) return reply(500, 'save');
         config.sonos = next;
-        if (remoteKeysModule) remoteKeysModule.sonosChanged();
+        if (remoteKeysModule) remoteKeysModule.soundbarChanged();
         status(next || {});
       });
     }
@@ -2137,6 +2144,7 @@ function init(opts) {
     haEntityModule: haEntityModule,
     haVoiceModule: haVoiceModule,
     handleSonos: handleSonos,
+    handleBose: handleBose,
     handleSoundbar: handleSoundbar,
     handleUpload: handleUpload,
     historyModule: historyModule,

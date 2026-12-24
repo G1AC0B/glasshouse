@@ -18,8 +18,9 @@ function load(file, opts) {
     if (typeof bar.azureRefreshToken !== 'string' || bar.azureRefreshToken.length > 16384 ||
         typeof bar.apiKey !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(bar.apiKey)) return null;
     var session = require('./boseauth').start(file, bar, opts);
-    return {host: bar.host, id: bar.id, sha256: bar.sha256,
-      accessToken: session.current, onWake: session.onWake};
+    return {host: bar.host, id: bar.id, sha256: bar.sha256, name: bar.name,
+      accessToken: session.current, onWake: session.onWake, stop: session.stop,
+      signedOut: session.signedOut, usable: session.usable};
   } catch (e) {}
   return null;
 }
@@ -38,7 +39,8 @@ function frame(payload, opcode) {
 
 // Bose Music's eco2 protocol, as documented by pybose. One request per
 // connection so a late reply cannot be mistaken for another key's level.
-function request(bar, value, done) {
+// read(body) returns the result, or null for a body that is not one; a write has none.
+function request(bar, resource, value, read, done) {
   var token = bar.accessToken ? bar.accessToken() : bar.token;
   if (!token) return done('unavailable');
   var socket, ended = false, upgraded = false, pending = util.allocBuffer(0);
@@ -69,7 +71,7 @@ function request(bar, value, done) {
         !/^Sec-WebSocket-Protocol:[ \t]*eco2[ \t]*$/im.test(headers)) return fail();
     upgraded = true;
     var message = {header: {device: bar.id, method: value === null ? 'GET' : 'PUT',
-      msgtype: 'REQUEST', reqID: 1, resource: '/audio/volume', status: 200, token: token, version: 1},
+      msgtype: 'REQUEST', reqID: 1, resource: resource, status: 200, token: token, version: 1},
       body: value === null ? {} : {value: value}};
     socket.write(frame(util.toBuffer(JSON.stringify(message)), 1));
   }
@@ -102,10 +104,11 @@ function request(bar, value, done) {
       try { reply = JSON.parse(body.toString('utf8')); } catch (e) { return fail(); }
       var h = reply && reply.header, data = reply && reply.body;
       if (!h || h.msgtype !== 'RESPONSE' || h.reqID !== 1) continue;
-      if (h.device !== bar.id || h.resource !== '/audio/volume' || h.status !== 200) return fail();
+      if (h.device !== bar.id || h.resource !== resource || h.status !== 200) return fail();
       if (value !== null) return finish(null, null);
-      if (!data || !validLevel(data.value) || typeof data.muted !== 'boolean') return fail();
-      finish(null, {level: data.value, muted: data.muted});
+      var result = data && read(data);
+      if (!result) return fail();
+      finish(null, result);
     }
   }
 
@@ -123,9 +126,49 @@ function validLevel(value) {
   return typeof value === 'number' && value >= 0 && value <= 100 && value % 1 === 0;
 }
 
+function readVolume(body) {
+  return validLevel(body.value) && typeof body.muted === 'boolean' ? {level: body.value, muted: body.muted} : null;
+}
+
+function readName(body) {
+  var name = body.name || body.productName;
+  return typeof name === 'string' && name ? name.slice(0, 64) : null;
+}
+
+/*
+ * The SHA-256 of the certificate at an address, for pairing. The soundbar
+ * signs its own, so the first one seen is trusted and later ones must match.
+ */
+function fingerprint(host, done) {
+  var socket, ended = false;
+  var timer = setTimeout(function () { finish('unavailable'); }, 4000);
+  function finish(err, result) {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    if (socket) socket.destroy();
+    done(err, result);
+  }
+  function fail() { finish('unavailable'); }
+  try {
+    var options = {host: host, port: 8082, rejectUnauthorized: false};
+    if (util.tlsCurves) options.ecdhCurve = util.tlsCurves;
+    socket = tls.connect(options, function () {
+      var cert = socket.getPeerCertificate();
+      if (!cert || !cert.raw) return fail();
+      finish(null, crypto.createHash('sha256').update(cert.raw).digest('hex'));
+    });
+    socket.on('error', fail);
+    socket.on('close', fail);
+  } catch (e) { fail(); }
+}
+
 exports.load = load;
-exports.volume = function (bar, done) { request(bar, null, done); };
+exports.fingerprint = fingerprint;
+// The name its owner gave it.
+exports.name = function (bar, done) { request(bar, '/system/info', null, readName, done); };
+exports.volume = function (bar, done) { request(bar, '/audio/volume', null, readVolume, done); };
 exports.setVolume = function (bar, value, done) {
   if (!validLevel(value)) return done('invalid');
-  request(bar, value, done);
+  request(bar, '/audio/volume', value, null, done);
 };

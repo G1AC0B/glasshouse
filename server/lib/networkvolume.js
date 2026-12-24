@@ -31,11 +31,16 @@ var KEY_CAUSE = /^(volume|mute|unmute)/i;
 
 /** @type {{volume: (target: any, done: Function) => void, setVolume?: (target: any, value: number, done: Function) => void}} */
 var driver;
+/** @type {function(any): any} */
+var driverFn = function () { return driver; };
 var reportedTarget = null;
 var writing = false;
 
+// Each make of soundbar has its own driver, and another can be paired while running.
+function driverFor(target) { return driverFn(target) || driver; }
+
 function canSetVolume() {
-  return !!onLevel && !!reportedTarget && targetFn() === reportedTarget && typeof driver.setVolume === 'function';
+  return !!onLevel && !!reportedTarget && targetFn() === reportedTarget && typeof driverFor(reportedTarget).setVolume === 'function';
 }
 
 function setVolume(value, done) {
@@ -44,7 +49,7 @@ function setVolume(value, done) {
   }
   var active = sub, bar = reportedTarget;
   writing = true;
-  driver.setVolume(bar, value, function (err) {
+  driverFor(bar).setVolume(bar, value, function (err) {
     writing = false;
     if (sub === active && targetFn() === bar) {
       if (err) noAnswer(bar);
@@ -121,7 +126,7 @@ function readFirst() {
   var target = targetFn();
   if (!target || burst || writing || !last || !onLevel) return;
   var mine = ++gen;
-  driver.volume(target, function (err, r) {
+  driverFor(target).volume(target, function (err, r) {
     if (mine !== gen || err || target !== targetFn() || !onLevel) return;
     quietUntil = 0;
     shown = '';
@@ -145,7 +150,7 @@ function read() {
   if (!target) return endReads();
   var mine = ++gen;
   wait(function () { noAnswer(target); }, ANSWER_MS);
-  driver.volume(target, function (err, r) {
+  driverFor(target).volume(target, function (err, r) {
     if (mine !== gen) return;
     if (err) return noAnswer(target);
     // Another soundbar was paired meanwhile: the next read asks that one.
@@ -167,10 +172,12 @@ function handOn(r) {
 }
 
 // A read-only driver leaves the TV's volume keys in charge.
+// opts.driver is the soundbar's, or opts.driverFor(target) gives it.
 // opts.target() returns the same object until the paired soundbar changes.
 function init(opts) {
   stop();
   driver = opts.driver;
+  driverFn = opts.driverFor || function () { return driver; };
   SubscriptionCtor = opts.subscription;
   targetFn = opts.target;
   quietUntil = 0;

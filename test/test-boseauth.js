@@ -44,12 +44,13 @@ function jwt(seconds) {
 
 var azure = 'myboseid.bose.com', boseHost = 'id.api.bose.io';
 function disk() { return JSON.parse(fs.readFileSync(file, 'utf8')); }
-var address = '192.168.1.5', session, readings = 0;
+var address = '192.168.1.5', session, readings = 0, lost = 0;
 function start() {
   session = auth.start(file, disk(), {
     address: function () { return address; },
     ready: function () { readings++; if (session) assert(session.current()); },
     now: function () { return now; },
+    lost: function () { lost++; },
     schedule: function (fn, delay) { scheduled = {fn: fn, delay: delay}; },
     log: function (message) { logs.push(message); }
   });
@@ -138,6 +139,26 @@ try {
   assert.strictEqual(requests.length, 0);
   assert.strictEqual(logs.join(' ').indexOf('secret'), -1);
   assert(logs.join(' ').indexOf('Sign in') >= 0);
+
+  // Refused while the last token still works: used until that runs out, which is then said.
+  current = seed(300);
+  assert(!session.signedOut());
+  respond(azure, 400, {error: 'invalid_grant'});
+  assert(session.signedOut() && session.usable() && current());
+  assert.strictEqual(scheduled.delay, 300000);
+  now += 300000;
+  assert(!session.usable());
+  assert.strictEqual(lost, 0);
+  scheduled.fn();
+  assert.strictEqual(lost, 1);
+
+  // Removed or paired again while a renewal is under way: its answer saves nothing.
+  seed(300);
+  session.stop();
+  var kept = disk();
+  respond(azure, 200, {refresh_token: 'late', id_token: 'late'});
+  assert.deepEqual(disk(), kept);
+  assert.strictEqual(requests.length, 0);
 
   current = seed(300);
   requests.shift().req.emit('error', new Error('offline'));

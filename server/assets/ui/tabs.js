@@ -133,6 +133,7 @@ function showTab(name) {
   audioPolling(name === 'audio');
   soundbarViewChanged();
   sonosViewChanged();
+  boseViewChanged();
   if (name === 'picture') loadPicture();
   picturePolling(name === 'picture');
   gamePolling(name === 'game');

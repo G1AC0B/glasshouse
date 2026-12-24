@@ -179,8 +179,10 @@ script directly on Node 8.12 and later.
 renewal on startup, wake, before expiry and after days offline, rotation
 across restarts, concurrent reads, retry
 delays, rejected grants, redirects and replacement of a pairing. For a live
-read without installing the server, run [the Bose pairing test](../dashboard/audio.md#with-a-bose-smart-soundbar-experimental)
-without `--install`. It transfers only a refresh token and client metadata
+read without installing the server, install
+[pybose](https://github.com/cavefire/pybose#quick-start) on a computer with SSH
+access to the TV and run `python3 scripts/bose-pair.py <tv> <soundbar>
+<certificate SHA-256>`. It transfers only a refresh token and client metadata
 for authentication, so a successful read requires renewal on the TV.
 Expect a renewal message followed by the speaker's level and mute state.
 The five temporary files should extract without timestamp warnings.
@@ -190,6 +192,13 @@ it ends on is taken, for the sign-in started last, and that its code is sent
 once with the matching verifier. To try it against Bose, run
 `node scripts/bose-login.js` on a computer. It prints how long each token lasts,
 never a token, and saves nothing.
+
+`test-bosefind.js` answers the mDNS query with whole, shortened, cut off and
+looping packets, and checks that only the address asked for is taken.
+`test-bosesetup.js` goes through connecting on the Audio tab: no or several
+speakers, a wrong address, no Internet, a soundbar that does not answer, and
+removing it. It checks that nothing is saved until the soundbar has answered and
+that no answer to the dashboard holds a token.
 
 `test-bose.js` simulates the soundbar's TLS socket to check certificate
 pinning, TLS curve selection, split replies, rejected tokens, volume and mute, invalid levels

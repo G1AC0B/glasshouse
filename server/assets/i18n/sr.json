@@ -2406,6 +2406,18 @@
     "text": "Ova adresa nije identifikovala podržani Sonos soundbar.",
     "from": "This address did not identify a supported Sonos soundbar."
   },
+  "audio.bose.about": {"from": "Shows the soundbar’s own volume. The sign-in is on Bose’s own website, so Glasshouse never sees the password.", "text": "Приказује стварну јачину звука саундбара. Пријава се обавља на Bose веб-сајту, па Glasshouse никада не види лозинку."},
+  "audio.bose.auto": {"from": "Found automatically", "text": "Проналази се аутоматски"},
+  "audio.bose.open": {"from": "Sign in at Bose", "text": "Пријави се на Bose"},
+  "audio.bose.paste": {"from": "After signing in, copy the whole address of the page it ends on, even if it shows an error, and paste it here:", "text": "Након пријаве копирајте целу адресу последње странице, чак и ако приказује грешку, и налепите је овде:"},
+  "audio.bose.finish": {"from": "Finish", "text": "Заврши"},
+  "audio.bose.signedOut": {"from": "Bose has ended the sign-in. Connect again to sign in.", "text": "Bose је прекинуо пријаву. Повежите поново да бисте се пријавили."},
+  "audio.bose.several": {"from": "More than one Bose speaker was found ({list}). Enter the address of the soundbar.", "text": "Пронађено је више Bose звучника ({list}). Унесите адресу саундбара."},
+  "audio.bose.badPaste": {"from": "This is not the address the sign-in ended on. It starts with {start}", "text": "Ово није адреса на којој се пријава завршила. Почиње са {start}"},
+  "audio.bose.expired": {"from": "This sign-in can no longer be used. Connect again.", "text": "Ова пријава више не може да се користи. Повежите поново."},
+  "audio.bose.cloud": {"from": "The TV could not reach Bose. Check its Internet connection and try again.", "text": "ТВ није успео да приступи Bose-у. Проверите интернет везу и покушајте поново."},
+  "audio.bose.speaker": {"from": "The soundbar did not answer. Connect again with the Bose account it is set up with.", "text": "Саундбар није одговорио. Повежите поново са Bose налогом са којим је подешен."},
+  "audio.bose.notFound": {"from": "No Bose soundbar was found. Check that it is on and on the same network, or enter its address.", "text": "Bose саундбар није пронађен. Проверите да ли је укључен и на истој мрежи или унесите његову адресу."},
   "audio.soundGoesTo": {
     "text": "Zvuk ide na: {output}",
     "from": "Sound goes to {output}"
