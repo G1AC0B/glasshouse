@@ -1,5 +1,5 @@
 /*
- * lib/sonosvolume.js - a paired Sonos soundbar's volume, read after each volume key
+ * lib/networkvolume.js - a paired network soundbar's volume, read after each volume key
  *
  * For a TV that keeps no CEC log (lib/cecvolume.js), such as an OLED55G19LA
  * (webOS 6.5.3), and so has no level for a sound system over ARC. The TV still
@@ -29,8 +29,36 @@ var RETRY_MS = 10000;
 // The `cause` of a message for a volume or mute key.
 var KEY_CAUSE = /^(volume|mute|unmute)/i;
 
-/** @type {typeof import('./sonos') | null} */
-var sonos = null;
+/** @type {{volume: (target: any, done: Function) => void, setVolume?: (target: any, value: number, done: Function) => void}} */
+var driver;
+/** @type {function(any): any} */
+var driverFn = function () { return driver; };
+var reportedTarget = null;
+var writing = false;
+
+// Each make of soundbar has its own driver, and another can be paired while running.
+function driverFor(target) { return driverFn(target) || driver; }
+
+function canSetVolume() {
+  return !!onLevel && !!reportedTarget && targetFn() === reportedTarget && typeof driverFor(reportedTarget).setVolume === 'function';
+}
+
+function setVolume(value, done) {
+  if (!canSetVolume() || writing || typeof value !== 'number' || value % 1 !== 0 || value < 0 || value > 100) {
+    return done({ok: false});
+  }
+  var active = sub, bar = reportedTarget;
+  writing = true;
+  driverFor(bar).setVolume(bar, value, function (err) {
+    writing = false;
+    if (sub === active && targetFn() === bar) {
+      if (err) noAnswer(bar);
+      else keyPressed();
+    }
+    done({ok: !err});
+  });
+}
+
 var SubscriptionCtor = null; // luna.Subscription
 /** @type {function(): ({host: string, id: string} | null)} */
 var targetFn = function () { return null; };
@@ -96,10 +124,13 @@ function keyPressed() {
 // The level as it is, not drawn. No answer, as from a network still starting, leaves it to the first key.
 function readFirst() {
   var target = targetFn();
-  if (!target || burst || shown) return;
+  if (!target || burst || writing || !last || !onLevel) return;
   var mine = ++gen;
-  sonos.volume(target, function (err, r) {
+  driverFor(target).volume(target, function (err, r) {
     if (mine !== gen || err || target !== targetFn() || !onLevel) return;
+    quietUntil = 0;
+    shown = '';
+    reportedTarget = target;
     onLevel({ level: r.level, muted: r.muted, quiet: true });
   });
 }
@@ -108,6 +139,7 @@ function noAnswer(target) {
   endReads();
   unshown = false;
   shown = '';
+  reportedTarget = null;
   quietTarget = target;
   quietUntil = util.monotonicMs() + RETRY_MS;
   if (onLevel) onLevel({ level: -1, muted: false });
@@ -118,7 +150,7 @@ function read() {
   if (!target) return endReads();
   var mine = ++gen;
   wait(function () { noAnswer(target); }, ANSWER_MS);
-  sonos.volume(target, function (err, r) {
+  driverFor(target).volume(target, function (err, r) {
     if (mine !== gen) return;
     if (err) return noAnswer(target);
     // Another soundbar was paired meanwhile: the next read asks that one.
@@ -131,6 +163,7 @@ function read() {
 
 // A level that changed, or the same one after another key, which keeps the bar on the screen.
 function handOn(r) {
+  reportedTarget = targetFn();
   var key = r.level + (r.muted ? ' muted' : '');
   if (key === shown && !unshown) return;
   shown = key;
@@ -138,10 +171,13 @@ function handOn(r) {
   if (onLevel) onLevel(r);
 }
 
-// opts.sonos: lib/sonos.js, opts.subscription: luna.Subscription, opts.target(): the paired soundbar, or null.
+// A read-only driver leaves the TV's volume keys in charge.
+// opts.driver is the soundbar's, or opts.driverFor(target) gives it.
+// opts.target() returns the same object until the paired soundbar changes.
 function init(opts) {
   stop();
-  sonos = opts.sonos;
+  driver = opts.driver;
+  driverFn = opts.driverFor || function () { return driver; };
   SubscriptionCtor = opts.subscription;
   targetFn = opts.target;
   quietUntil = 0;
@@ -165,12 +201,16 @@ function start(opts) {
 
 function stop() {
   endReads();
+  reportedTarget = null;
   onLevel = null;
   last = null;
   if (sub) { sub.stop(); sub = null; }
 }
 
 module.exports = {
+  readFirst: readFirst,
+  canSetVolume: canSetVolume,
+  setVolume: setVolume,
   init: init,
   start: start,
   stop: stop,

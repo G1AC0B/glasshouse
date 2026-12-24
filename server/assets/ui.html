@@ -848,6 +848,36 @@
     </div>
   </details>
 
+  <details class="pv-d audio-more" id="audio-bose" ontoggle="boseViewChanged()">
+    <summary><span id="audio-bose-name" translate="no">Bose</span></summary>
+    <div class="soundbar-head">
+      <p class="sub" id="audio-bose-status" role="status"></p>
+      <button type="button" class="pill idle" onclick="boseRequest()" data-t="audio.refresh">Refresh</button>
+    </div>
+    <div class="soundbar-grid">
+      <section class="soundbar-group" aria-labelledby="audio-bose-connection">
+        <h3 id="audio-bose-connection" data-t="ctl.pointer.transport">Connection</h3>
+        <p class="sub" data-t="audio.bose.about">Shows the soundbar’s own volume. The sign-in is on Bose’s own website, so Glasshouse never sees the password.</p>
+        <form class="soundbar-connect" onsubmit="event.preventDefault(); boseConnect()">
+          <label for="audio-bose-host" data-t="audio.bar.address">Soundbar IP address</label>
+          <input id="audio-bose-host" type="text" inputmode="decimal" autocomplete="off" maxlength="15" placeholder="Found automatically" data-t-placeholder="audio.bose.auto">
+          <div class="soundbar-actions">
+            <button type="submit" class="pill good" id="audio-bose-connect" disabled data-t="audio.bt.connect">Connect</button>
+            <button type="button" class="pill bad" id="audio-bose-forget" onclick="boseRequest({ action: 'forget' })" data-t="audio.bt.remove" hidden>Remove</button>
+          </div>
+        </form>
+        <form class="soundbar-connect" id="audio-bose-login" onsubmit="event.preventDefault(); boseFinish()" hidden>
+          <a class="pill good" id="audio-bose-link" target="_blank" rel="noopener noreferrer" data-t="audio.bose.open">Sign in at Bose</a>
+          <label for="audio-bose-address" data-t="audio.bose.paste">After signing in, copy the whole address of the page it ends on, even if it shows an error, and paste it here:</label>
+          <input id="audio-bose-address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+          <div class="soundbar-actions">
+            <button type="submit" class="pill good" id="audio-bose-finish" data-t="audio.bose.finish">Finish</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </details>
+
   <details class="pv-d audio-more" id="audio-sonos" ontoggle="sonosViewChanged()">
     <summary><span id="audio-sonos-model" translate="no">Sonos</span></summary>
     <div class="soundbar-head">
@@ -4292,6 +4322,7 @@
 <script src="/assets/ui/audio.js"></script>
 <script src="/assets/ui/soundbar.js"></script>
 <script src="/assets/ui/sonos.js"></script>
+<script src="/assets/ui/bose.js"></script>
 <script src="/assets/ui/bluetooth.js"></script>
 <script src="/assets/ui/picture.js"></script>
 <script src="/assets/ui/servicemenu.js"></script>

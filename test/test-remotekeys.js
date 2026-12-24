@@ -1800,7 +1800,7 @@ step(function (next) {
   fs.writeFileSync(view, 'text: LS.audioService.volume');
   function init(file) {
     rk.init({ luna: luna, inputNames: { hdmi1: 'HDMI 1', hdmi2: 'Apple TV' }, stateDir: stateDir, filtersDir: filtersDir,
-      cecLog: function () { return false; }, sonosPaired: function () { return paired; }, starfishVolume: file,
+      cecLog: function () { return false; }, soundbarPaired: function () { return paired; }, starfishVolume: file,
       speakerBarChanged: function (on) {
         told.push(on);
         if (told.length === 2) removed();
@@ -1820,21 +1820,21 @@ step(function (next) {
         assert.ok(on.ok, on.error);
         assert.strictEqual(tv.keys.speakerBar, true);
         paired = false;
-        rk.sonosChanged();
+        rk.soundbarChanged();
       }));
     }));
   }));
   function removed() {
     assert.strictEqual(tv.keys.speakerBar, undefined, 'the filter gives LG\'s bar back');
     paired = true;
-    rk.sonosChanged();
+    rk.soundbarChanged();
   }
   function pairedAgain() {
     assert.strictEqual(tv.keys.speakerBar, true);
     assert.deepEqual(told, [true, false, true]);
     rk.setSpeakerVolumeBar(false, guard(function (off) {
       assert.ok(off.ok, off.error);
-      rk.sonosChanged();
+      rk.soundbarChanged();
       fs.unlinkSync(view);
       assert.strictEqual(told.length, 4, 'nothing to do while switched off');
       console.log('  ✓ without the log a paired Sonos has the sound system\'s volume offered, where the bar can be drawn, and pairing or removing one takes effect at once');

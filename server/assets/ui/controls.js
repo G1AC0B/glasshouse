@@ -443,7 +443,8 @@ async function sendCommand(action, value, btn, again) {
   // The remote on its own: a short buzz on a press, where the phone has one (Android; iOS has none).
   if (remoteView && triggerBtn && !again && navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
   setBusy(true, 'tx');
-  applyOptimistic(action, value);
+  const property = action === 'soundSystemVolume' ? 'volume' : action;
+  applyOptimistic(property, value);
   try {
     const r = await fetch(api('/api/control'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -452,7 +453,7 @@ async function sendCommand(action, value, btn, again) {
     setBusy(true, 'rx');
     const j = await r.json();
     if (!j.ok) {
-      clearLease(action);
+      clearLease(property);
       showErr(j.error || t('common.actionFailed', 'Action failed'));
       setTimeout(tick, 0);
     } else {
@@ -466,7 +467,7 @@ async function sendCommand(action, value, btn, again) {
     if (!again) setTimeout(tick, 320);
     return j;
   } catch (e) {
-    clearLease(action);
+    clearLease(property);
     showErr(e.message);
     setTimeout(tick, 0);
   } finally {
@@ -626,6 +627,7 @@ function initBacklightSlider() {
   });
 }
 
+let volumeAction = 'volume';
 let volDragging = false;
 let volActive = false;
 // While a sound output change settles: the server answers once the TV has
@@ -694,7 +696,7 @@ function initVolSlider() {
     const val = setVolFromPointer(e);
     setLease('volume', val);
     volDragging = false;
-    await sendCommand('volume', val);
+    await sendCommand(volumeAction, val);
   }
 
   function cancelVol(e) {
@@ -725,7 +727,7 @@ function initVolSlider() {
       muted = false;
       if (q('mute')) q('mute').classList.remove('on');
       setLease('volume', 0);
-      await sendCommand('volume', 0);
+      await sendCommand(volumeAction, 0);
       return;
     } else if (e.key === 'End') {
       e.preventDefault();
@@ -736,7 +738,7 @@ function initVolSlider() {
       muted = false;
       if (q('mute')) q('mute').classList.remove('on');
       setLease('volume', 100);
-      await sendCommand('volume', 100);
+      await sendCommand(volumeAction, 100);
       return;
     }
     if (step !== 0) {
@@ -745,7 +747,7 @@ function initVolSlider() {
       const next = Math.max(0, Math.min(100, current + step));
       applyLiveVolume(next);
       setLease('volume', next);
-      await sendCommand('volume', next);
+      await sendCommand(volumeAction, next);
     }
   });
 
@@ -783,7 +785,7 @@ function initVolSlider() {
         const val = applyLiveVolume(hdrPct(e));
         setLease('volume', val);
         volDragging = false;
-        await sendCommand('volume', val);
+        await sendCommand(volumeAction, val);
       } else {
         await sendCommand('mute', !muted);
       }
@@ -810,7 +812,7 @@ function initVolSlider() {
         const next = Math.max(0, Math.min(100, (Number(slider.value) || 0) + step));
         applyLiveVolume(next);
         setLease('volume', next);
-        await sendCommand('volume', next);
+        await sendCommand(volumeAction, next);
       }
     });
   }
