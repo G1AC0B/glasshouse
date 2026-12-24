@@ -10,6 +10,7 @@
  */
 'use strict';
 
+var dns = require('dns');
 var readline = require('readline');
 var auth = require('../server/lib/boseauth');
 var login = require('../server/lib/boselogin');
@@ -34,17 +35,36 @@ function lifetime(reply) {
   return isNaN(n) ? null : n;
 }
 
-console.log('1. Open this address in a private browser window on a computer and sign in:\n\n' + login.begin() + '\n');
-console.log('2. On the page it ends on, copy the whole address from the address bar, even if the page shows an error.\n');
+// The two servers every sign-in and renewal needs, looked up before anyone signs in for nothing.
+var HOSTS = ['myboseid.bose.com', 'id.api.bose.io'];
+function lookUp(i) {
+  if (i === HOSTS.length) return start();
+  dns.lookup(HOSTS[i], function (err) {
+    if (err) return fail('looking up ' + HOSTS[i], err.code + '. Check for a sandbox, VPN or DNS filter');
+    lookUp(i + 1);
+  });
+}
 
-// readline reads a terminal key by key: a line typed to the terminal itself is cut at 1024 characters on macOS.
-var rl = readline.createInterface({input: process.stdin, output: process.stdout});
+var rl;
+function start() {
+  console.log('1. Open this address in a private browser window on a computer and sign in:\n\n' + login.begin() + '\n');
+  console.log('2. On the page it ends on, copy the whole address from the address bar, even if the page shows an error.\n');
+
+  // readline reads a terminal key by key: a line typed to the terminal itself is cut at 1024 characters on macOS.
+  rl = readline.createInterface({input: process.stdin, output: process.stdout});
+  ask();
+}
+
 function ask() {
   rl.question('Address: ', function (address) {
     login.finish(address, function (err, first, code) {
       if (err === 'address' || err === 'state') {
         console.log(err === 'address' ? 'Expected https://app.bose.com/auth/callback?... with a code in it.' :
           'That address is from another sign-in. Use the one opened from the address above.');
+        return ask();
+      }
+      if (login.pending()) {
+        console.log('Could not reach Bose (' + err + '). Paste the same address to try again.');
         return ask();
       }
       rl.close();
@@ -75,4 +95,4 @@ function renewed(first) {
   }, RENEW_AFTER_MS);
 }
 
-ask();
+lookUp(0);

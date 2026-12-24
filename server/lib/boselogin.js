@@ -15,13 +15,14 @@
 
 var crypto = require('crypto');
 var querystring = require('querystring');
-var url = require('url');
 var auth = require('./boseauth');
 var util = require('./util');
 
 var REDIRECT = 'https://app.bose.com/auth/callback';
 var LIFETIME_MS = 15 * 60 * 1000;
 var MAX_ADDRESS = 16384;
+// Errors from before anything was sent, so the code is still good.
+var NOT_SENT = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'];
 
 var pending = null; // the sign-in under way: { verifier, state, until }
 
@@ -50,11 +51,8 @@ function cancel() { pending = null; }
 function readAddress(text, state) {
   text = String(text || '').trim();
   if (!text || text.length > MAX_ADDRESS) return {error: 'address'};
-  var parts = url.parse(text);
-  if ((parts.protocol + '//' + parts.host + parts.pathname).replace(/\/$/, '') !== REDIRECT || parts.auth) {
-    return {error: 'address'};
-  }
-  var query = querystring.parse(parts.query || '');
+  if (text.indexOf(REDIRECT + '?') !== 0) return {error: 'address'};
+  var query = querystring.parse(text.slice(REDIRECT.length + 1).split('#')[0]);
   if (!query.error && (typeof query.code !== 'string' || !query.code)) return {error: 'address'};
   if (typeof query.state !== 'string' || query.state !== state) return {error: 'state'};
   if (query.error) return {error: 'refused'};
@@ -65,7 +63,8 @@ function readAddress(text, state) {
  * Ends the sign-in with the address copied back: done(error, tokens, code),
  * tokens as Azure gives them (refresh_token, id_token), code Azure's error
  * number where it gave one. A wrong address leaves the sign-in open for
- * another try; a code is sent only once, as Azure takes it only once.
+ * another try, and so does a server that could not be reached: the same address
+ * can then be given again. A code is sent only once, as Azure takes it only once.
  */
 function finish(text, done) {
   if (pending && util.monotonicMs() > pending.until) pending = null;
@@ -75,14 +74,18 @@ function finish(text, done) {
     if (read.error === 'refused') pending = null;
     return done(read.error);
   }
-  var verifier = pending.verifier;
+  var current = pending;
   pending = null;
-  auth.redeem(read.code, verifier, REDIRECT, function (err, reply, code) {
-    if (err) return done(err, null, code);
+  auth.redeem(read.code, current.verifier, REDIRECT, function (err, reply, code) {
+    if (err) {
+      // Unless another sign-in was started meanwhile.
+      if (!pending && NOT_SENT.indexOf(err) !== -1) pending = current;
+      return done(err, null, code);
+    }
     if (typeof reply.refresh_token !== 'string' || !reply.refresh_token ||
         typeof reply.id_token !== 'string' || !reply.id_token) return done('tokens');
     done(null, reply);
   });
 }
 
-module.exports = {begin: begin, finish: finish, cancel: cancel};
+module.exports = {begin: begin, finish: finish, cancel: cancel, pending: function () { return !!pending; }};

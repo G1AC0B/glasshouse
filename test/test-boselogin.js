@@ -16,7 +16,7 @@ util.monotonicMs = function () { return now; };
 https.request = function (options, receive) {
   var req = new EventEmitter();
   req.abort = function () {};
-  req.end = function (body) { requests.push({options: options, body: querystring.parse(body), receive: receive}); };
+  req.end = function (body) { requests.push({req: req, options: options, body: querystring.parse(body), receive: receive}); };
   return req;
 };
 function respond(status, reply) {
@@ -72,6 +72,17 @@ try {
   assert.strictEqual(result.err, null);
   assert.strictEqual(result.tokens.refresh_token, 'refresh');
   assert.strictEqual(finish(address({code: 'c', state: q.state})).err, 'expired', 'a code is sent once');
+
+  // A server not found was sent nothing, so the same address can be given again. A lost answer may have used the code.
+  q = begin().query;
+  login.finish(address({code: 'c', state: q.state}), function (err) { result = err; });
+  requests.shift().req.emit('error', {code: 'ENOTFOUND'});
+  assert.strictEqual(result, 'ENOTFOUND');
+  login.finish(address({code: 'c', state: q.state}), function (err) { result = err; });
+  assert.strictEqual(requests.length, 1);
+  requests.shift().req.emit('error', {code: 'ECONNRESET'});
+  assert.strictEqual(result, 'ECONNRESET');
+  assert.strictEqual(finish(address({code: 'c', state: q.state})).err, 'expired');
 
   // Azure's number is passed on, not its text.
   q = begin().query;
