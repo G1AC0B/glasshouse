@@ -480,10 +480,12 @@ var speakerOverlayFn = function (level, cb) { cb({ ok: false }); }; // draws a l
 var haVoiceAvailableFn = function () { return false; };
 // Whether the TV's hotkey app has the signal info overlay (util.signalInfoSupported).
 var signalInfoFn = function () { return false; };
+var adaptiveVolumeFn = function () { return null; };
+var saveAdaptiveVolumeFn = null;
 // Whether the TV keeps LG's CEC log, where a sound system's level is read
 // (lib/cecvolume): not on webOS 4 (a B8) or 5 (a CX).
 var cecLogFn = function () { return true; };
-// Whether a Sonos is paired, which gives its own level where there is no log (lib/sonosvolume).
+// Whether a Sonos is paired, which supplies its own level ahead of CEC (lib/sonosvolume).
 var sonosPairedFn = function () { return false; };
 // Whether the Linux CEC monitor works, which reads the level where there is neither (lib/cecdevice).
 var cecMonitorFn = function () { return false; };
@@ -597,6 +599,8 @@ function init(opts) {
   speakerOverlayFn = typeof opts.speakerOverlay === 'function' ? opts.speakerOverlay : function (level, cb) { cb({ ok: false }); };
   haVoiceAvailableFn = typeof opts.haVoiceAvailable === 'function' ? opts.haVoiceAvailable : function () { return false; };
   signalInfoFn = typeof opts.signalInfo === 'function' ? opts.signalInfo : function () { return signalInfoSupported(); };
+  adaptiveVolumeFn = opts.adaptiveVolume || function () { return null; };
+  saveAdaptiveVolumeFn = opts.saveAdaptiveVolume || null;
   cecLogFn = typeof opts.cecLog === 'function' ? opts.cecLog : function () { return true; };
   sonosPairedFn = typeof opts.sonosPaired === 'function' ? opts.sonosPaired : function () { return false; };
   cecMonitorFn = typeof opts.cecMonitor === 'function' ? opts.cecMonitor : function () { return false; };
@@ -1289,6 +1293,17 @@ function setSpeakerVolumeBar(on, cb) {
     speakerBarChangedFn(speakerBarWanted());
     followHdr();
     cb(ok ? { ok: true } : { ok: false, error: msg('srv.remoteKeys.chainFailed', 'The TV did not take the change') });
+  });
+}
+
+function setAdaptiveVolume(on, cb) {
+  if (typeof on !== 'boolean') return cb({ ok: false, error: msg('srv.remoteKeys.badSpeakerBar', 'On or off expected') });
+  if (!saveAdaptiveVolumeFn || (on && (!speakerBarWanted() || adaptiveVolumeFn() === null)))
+    return cb({ ok: false, error: msg('srv.remoteKeys.noSpeakerBar', 'This TV cannot show it') });
+  saveAdaptiveVolumeFn(on, function (err) {
+    if (err) return cb({ ok: false, error: msg('srv.remoteKeys.saveFailed', 'Could not save the change: {error}', { error: err.message }) });
+    speakerBarChangedFn(speakerBarWanted());
+    cb({ ok: true });
   });
 }
 
@@ -3627,6 +3642,7 @@ function getVolumeSettings(cb) {
       ok: true,
       // The receiver's volume as the volume bar: offered where the same bar can draw it.
       speakerVolumeBar: readStoredSpeakerBar(),
+      adaptiveCecVolume: adaptiveVolumeFn(),
       speakerBarOffered: !!keys && (native ? speakerOverlayOffered() : speakerBarOffered()),
       // Drawn in an overlay of its own (webOS 11) rather than in the TV's volume bar.
       speakerBarOverlay: native && speakerOverlayOffered(),
@@ -4477,6 +4493,7 @@ module.exports = {
   setBrightnessBarStyle: setBrightnessBarStyle,
   setSpeakerVolumeBar: setSpeakerVolumeBar,
   soundSystemChanged: soundSystemChanged,
+  setAdaptiveVolume: setAdaptiveVolume,
   setVolumeStyle: setVolumeStyle,
   haVoiceOn: haVoiceOn,
   haVoiceKeys: haVoiceKeys,

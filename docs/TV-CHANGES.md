@@ -462,12 +462,8 @@ Color assignments are kept with the other keys in `/var/lib/tvweb/remotekeys.jso
 
 ### Native CEC volume
 
-The Homebrew Channel package installs `/var/lib/tvweb/bin/cecvolume`. On TVs without LG's CEC log, Glasshouse checks whether it can monitor `/dev/cec0`. The reader listens over ARC while **Show the sound system's volume** is on and no Sonos is paired. It opens the device read-only and sends no CEC messages.
+The Homebrew Channel package installs `/var/lib/tvweb/bin/cecvolume`. Glasshouse checks whether it can monitor `/dev/cec0` without transmitting a message. While **Show the sound system's volume** is on and the output is ARC, it can monitor the receiver and request its audio status where LG has no log. **Adaptive volume slider (experimental)** saves `adaptiveCecVolume` in `config.json` and allows the web slider to send volume keys. Turning the slider off cancels an adjustment. If the helper loses contact with the server during a hold, it attempts to release the key before exiting. Leaving ARC stops the helper and clears the learned movements.
 
 ### Sonos soundbars
 
-Pairing saves the soundbar's private IPv4 address and device identity in
-Glasshouse's configuration. The Audio tab uses the soundbar's local UPnP
-interface to read its TV audio format and to change Night Sound, Speech
-Enhancement or Loudness on request. While **Show the sound system's volume** is on
-and the TV keeps no CEC log, its volume and mute are read after each volume key. **Remove** clears the saved pairing.
+Pairing saves the soundbar's private IPv4 address and device identity in Glasshouse's configuration. The Audio tab uses the soundbar's local UPnP interface to read its TV audio format and to change Night Sound, Speech Enhancement or Loudness on request. With **Show the sound system's volume** on over ARC, Glasshouse reads the paired soundbar's volume and mute after each volume key. Pairing stops any CEC volume adjustment. **Remove** clears the pairing and restores automatic CEC selection.

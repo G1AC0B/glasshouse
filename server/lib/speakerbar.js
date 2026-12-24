@@ -2,7 +2,7 @@
  * lib/speakerbar.js - an ARC receiver's volume drawn as the TV's volume bar
  *
  * While the setting is on (the Audio tab, kept by lib/remotekeys.js), the
- * receiver's levels come from LG's CEC log, a paired Sonos or the Linux
+ * receiver's levels come from a paired Sonos, LG's CEC log or the Linux
  * monitor, in that order. The levels are handed
  * to the remote key filter's bar (lib/levelbar.js), only while the TV's sound
  * goes out over ARC or eARC: optical, Bluetooth and the like are exterior to
@@ -37,6 +37,8 @@ var lostFn = function () {};
 var learnedWaitFn = function () { return undefined; };
 var sub = null;
 var arc = false;
+var companion = false;
+var lastMuted = false;
 var running = false;
 var lastLevel = -1;        // the receiver's level last handed on over ARC, -1 none
 
@@ -50,15 +52,28 @@ function clearLevel() {
 }
 
 function pickSource() {
-  if (cecVolumeLib.hasLog && cecVolumeLib.hasLog()) return cecVolumeLib;
   if (sonosVolumeLib && sonosVolumeLib.target()) return sonosVolumeLib;
+  if (cecVolumeLib.hasLog && cecVolumeLib.hasLog()) return cecVolumeLib;
   // With neither source available, the log reader waits for the file.
   return device && device.available() ? device : cecVolumeLib;
+}
+
+// On TVs with a log, only an enabled slider needs a second handle. Its
+// requested replies validate movements but never replace the log's display.
+function syncControl() {
+  if (!device) return;
+  var needed = running && arc && source === cecVolumeLib && device.controlEnabled();
+  if (!device.controlEnabled()) device.disableControl();
+  if (needed === companion) return;
+  companion = needed;
+  if (needed) device.start({ onLevel: function () {} });
+  else device.stop();
 }
 
 function startSource() {
   source = pickSource();
   if (arc || source === cecVolumeLib) followSource();
+  syncControl();
 }
 
 function followSource() {
@@ -69,19 +84,17 @@ function followSource() {
 function stopSource() {
   if (source) source.stop();
   source = null;
+  syncControl();
 }
 
 function onReport(r) {
   if (!arc) return;
-  if (source === sonosVolumeLib && pickSource() !== source) {
-    stopSource();
-    return startSource();
-  }
   if (r.level < 0) {
     clearLevel();
     return lostFn();
   }
   lastLevel = r.level;
+  lastMuted = !!r.muted;
   // The level as it was before any key: known to the bar, so that the first key's bar is not LG's.
   if (r.quiet) return setLevelFn(r.level, r.muted, true);
   if (r.muted) return mutedFn(r.level, source === sonosVolumeLib);
@@ -93,11 +106,12 @@ function setArc(now) {
   arc = now;
   if (!now) lastLevel = -1;
   if (was === now) return;
-  // A monitor session only follows the current ARC output.
+  // Never send receiver commands while another output is selected.
   if (running && source && (source === sonosVolumeLib || source === device)) {
     if (now) followSource();
     else source.stop();
   }
+  syncControl();
   followingFn(now);
 }
 
@@ -147,7 +161,7 @@ function refresh() {
     }
     // Already following, as the filter's bar was offered before configd said this is webOS 11:
     // told again, so the overlay takes over now rather than at the next change of output.
-    if (running) followingFn(arc);
+    if (running) { syncControl(); followingFn(arc); }
     return start();
   }
   if (running) {
@@ -197,7 +211,24 @@ function keySeen() {
   return !!source && (source === sonosVolumeLib || source.keySeen());
 }
 
+function deviceControl() {
+  if (!running || !arc || !device || (source !== device && !companion)) return null;
+  return canSetTarget() ? 'target' : 'steps';
+}
+
+function canSetTarget() {
+  return !!device && (source === device || companion) && level() >= 0 && !lastMuted && enabledFn() && device.canSet();
+}
+
+function setTarget(value, done) {
+  if (!canSetTarget()) return done({ok: false, reason: 'unavailable'});
+  device.setVolume(value, done);
+}
+
 module.exports = {
+  deviceControl: deviceControl,
+  muted: function () { return lastMuted; },
+  setTarget: setTarget,
   init: init,
   keySeen: keySeen,
   level: level,

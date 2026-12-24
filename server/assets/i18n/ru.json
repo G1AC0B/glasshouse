@@ -332,6 +332,8 @@
  "apps.remoteKeys.barStyleNone": {"text": "Без полосы", "from": "No bar"},
  "apps.remoteKeys.brightnessSection": {"text": "Настройки кнопок яркости", "from": "Brightness key settings"},
  "apps.remoteKeys.screenshots": {"text": "Снимки экрана", "from": "Screenshots"},
+ "audio.adaptiveVolume": {"text": "Адаптивный ползунок громкости (экспериментальный)", "from": "Adaptive volume slider (experimental)"},
+ "audio.adaptiveVolumeDesc": {"text": "Передаёт нажатия кнопок громкости по HDMI-CEC и проверяет результат. Громкость может выйти за пределы выбранного уровня.", "from": "Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level."},
  "apps.remoteKeys.speakerBar": {"text": "Показывать громкость аудиосистемы", "from": "Show the sound system's volume"},
  "apps.remoteKeys.speakerBarDesc": {"text": "Для ресивера или саундбара на HDMI ARC показывает его громкость на шкале громкости телевизора при каждом изменении. Собственная шкала телевизора может показывать старый уровень.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume in the TV's volume bar as it changes. The TV's own bar may keep showing an old level."},
  "apps.remoteKeys.speakerBarOverlayDesc": {"text": "С ресивером или саундбаром на HDMI ARC показывает его громкость при изменении в собственной полосе Glasshouse у правого края. Полоса громкости телевизора скрыта, пока звук выводится через ARC.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse's own at the right edge. The TV's own volume bar is hidden for as long as the sound goes out over ARC."},

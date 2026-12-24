@@ -1,8 +1,5 @@
 /**
- * test/test-sonosvolume.js - a paired Sonos's volume where the TV keeps no CEC
- * log, against a simulated soundbar: read only after a volume key and only over
- * ARC, until it settles; given up at once where the soundbar does not answer;
- * and left for the CEC log where there is one
+ * test/test-sonosvolume.js - a paired Sonos over ARC, including TVs with a CEC log
  *
  * Strict ES5: runs on node 0.12.
  */
@@ -252,17 +249,15 @@ step('leaving ARC, or switching off, during a read hands nothing on', function (
   }, 160);
 });
 
-step('the CEC log is the source where there is one, also once it turns up later', function (next) {
+step('a late CEC log does not displace a paired Sonos', function (next) {
   overArc();
   cec.log = true;
+  speakerBar.refresh();
   press(1);
   setTimeout(function () {
-    assert.strictEqual(cec.following, true);
-    assert.strictEqual(audio().running, false);
-    assert.strictEqual(speakerBar.keySeen(), false, 'the log\'s own answer');
-    assert.deepEqual(levels, []);
-    cec.onLevel({ level: 33, muted: false });
-    assert.deepEqual(levels, [33]);
+    assert.strictEqual(cec.following, false);
+    assert.strictEqual(audio().running, true);
+    assert.strictEqual(levels[levels.length - 1], 21);
     next();
   }, 3000);
 });

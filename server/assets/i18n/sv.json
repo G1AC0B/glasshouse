@@ -4235,6 +4235,8 @@
  "apps.remoteKeys.barStyleVertical": {"text": "Lodrätt", "from": "Vertical"},
  "apps.remoteKeys.barStyleNone": {"text": "Inget fält", "from": "No bar"},
  "apps.remoteKeys.brightnessSection": {"text": "Inställningar för ljusstyrkeknappen", "from": "Brightness key settings"},
+ "audio.adaptiveVolume": {"text": "Adaptivt volymreglage (experimentellt)", "from": "Adaptive volume slider (experimental)"},
+ "audio.adaptiveVolumeDesc": {"text": "Skickar volymknapptryckningar via HDMI-CEC och kontrollerar resultatet. Volymen kan passera den valda nivån.", "from": "Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level."},
  "apps.remoteKeys.speakerBar": {"text": "Visa ljudsystemets volym", "from": "Show the sound system's volume"},
  "apps.remoteKeys.speakerBarDesc": {"text": "Med en receiver eller soundbar på HDMI ARC visas dess volym i TV:ns volymfält när den ändras. TV:ns eget fält kan fortsätta visa en gammal nivå.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume in the TV's volume bar as it changes. The TV's own bar may keep showing an old level."},
  "apps.remoteKeys.speakerBarOverlayDesc": {"text": "Med en receiver eller soundbar på HDMI ARC visas dess volym när den ändras, i ett eget fält från Glasshouse vid högerkanten. TV:ns eget volymfält är dolt så länge ljudet går ut över ARC.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse's own at the right edge. The TV's own volume bar is hidden for as long as the sound goes out over ARC."},

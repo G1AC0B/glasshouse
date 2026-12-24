@@ -332,6 +332,8 @@
  "apps.remoteKeys.barStyleNone": {"text": "Nincs sáv", "from": "No bar"},
  "apps.remoteKeys.brightnessSection": {"text": "A fényerőgombok beállításai", "from": "Brightness key settings"},
  "apps.remoteKeys.screenshots": {"text": "Képernyőképek", "from": "Screenshots"},
+ "audio.adaptiveVolume": {"text": "Adaptív hangerőcsúszka (kísérleti)", "from": "Adaptive volume slider (experimental)"},
+ "audio.adaptiveVolumeDesc": {"text": "A HDMI-CEC kapcsolaton keresztül hangerőgomb-nyomásokat küld, majd ellenőrzi az eredményt. A hangerő túllépheti a kiválasztott szintet.", "from": "Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level."},
  "apps.remoteKeys.speakerBar": {"text": "A hangrendszer hangerejének megjelenítése", "from": "Show the sound system's volume"},
  "apps.remoteKeys.speakerBarDesc": {"text": "HDMI ARC-n csatlakoztatott erősítőnél vagy hangprojektornál a hangerőt a TV hangerősávjában mutatja, amikor változik. A TV saját sávja régi szintet mutathat.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume in the TV's volume bar as it changes. The TV's own bar may keep showing an old level."},
  "apps.remoteKeys.speakerBarOverlayDesc": {"text": "HDMI ARC-ra kötött erősítővel vagy hangprojektorral annak hangerejét mutatja változáskor, a Glasshouse saját sávjában a jobb szélen. A TV saját hangerősávja rejtve marad, amíg a hang ARC-n megy ki.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse's own at the right edge. The TV's own volume bar is hidden for as long as the sound goes out over ARC."},

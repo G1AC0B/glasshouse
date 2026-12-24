@@ -824,7 +824,10 @@ screenshots.init({
   writeSettings: routes.writeSettings,
   onChange: remoteKeys.screenshotsChanged
 });
-cecDevice.init({ changed: function () { remoteKeys.soundSystemChanged(); } });
+cecDevice.init({
+  changed: function () { remoteKeys.soundSystemChanged(); },
+  writable: function () { return CONFIG.allowControl && CONFIG.adaptiveCecVolume === true; }
+});
 remoteKeys.init({ cecLog: cecVolume.hasLog, cecMonitor: cecDevice.available, sonosPaired: function () { return !!pairedSonos(); }, muteDim: function () { return CONFIG.muteDim === true; }, screenshots: function () { return screenshots.isEnabled(); }, detectRemotes: detectRemotes, pairedRemote: remoteDetect.pairedRemote, luna: luna, addons: addons, subscription: lunaTransport.Subscription, services: servicesModule, inputNames: telemetry.inputNameMap, stateDir: __dirname,
   // Whether the picture is HDR, for Glasshouse's volume looks to be dimmed.
   readPicture: telemetry.getPictureEngineInfo,
@@ -884,6 +887,13 @@ remoteKeys.init({ cecLog: cecVolume.hasLog, cecMonitor: cecDevice.available, son
   onSettingsBarKey: function () { settingsBar.poke(); },
   // The receiver's volume bar switched on or off on the Audio tab.
   speakerBarChanged: function () { speakerBar.refresh(); },
+  adaptiveVolume: function () { return !pairedSonos() && cecDevice.canTransmit() ? CONFIG.adaptiveCecVolume === true : null; },
+  saveAdaptiveVolume: function (on, done) {
+    routes.writeSettings({ adaptiveCecVolume: on }, function (err) {
+      if (!err) CONFIG.adaptiveCecVolume = on;
+      done(err);
+    });
+  },
   speakerOverlay: function (level, cb) { volumeOverlay.show(level, false, cb); },
   // Home Assistant voice: offered where it can work, and the microphone kept on while a key is set to it.
   haVoiceAvailable: function () { return haVoice.available(); },
@@ -892,7 +902,7 @@ remoteKeys.init({ cecLog: cecVolume.hasLog, cecMonitor: cecDevice.available, son
   homeAdjustStep: function (id, dir, cb) {
     haBar.act(id, 'step', dir, function (r) { cb(r && r.ok ? r.tile : null); });
   } });
-// An ARC receiver's level, from LG's CEC log or a paired Sonos, drawn by the remote key filter's
+// An ARC receiver's level, from a paired Sonos or CEC, drawn by the remote key filter's
 // bar in place of LG's, which over ARC shows only the first. Only while switched on.
 // On webOS 11, where that bar cannot be drawn, the input bar's app draws the
 // level in an overlay (lib/volumeoverlay.js), with LG's bar hidden for as long.
@@ -1119,7 +1129,9 @@ telemetry.init({
   btStandby: btStandby,
   usbPower: usbPower,
   // The sound system's own level in place of the TV's count, while it is followed.
-  soundSystemLevel: function () { return speakerBar.level(); },
+  soundSystemLevel: speakerBar.level,
+  soundSystemControl: speakerBar.deviceControl,
+  soundSystemMuted: speakerBar.muted,
   luna: luna,
   lunaFirst: lunaTransport.callFirst,
   lunaCached: lunaCached,
@@ -1252,6 +1264,7 @@ if (!CLI_MODE) remoteKeys.startColorButtons();
 if (!CLI_MODE) remoteKeys.startChannelButtons();
 
 controls.init({
+  setSoundSystemTarget: speakerBar.setTarget,
   luna: luna,
   btStandby: btStandby,
   usbPower: usbPower,

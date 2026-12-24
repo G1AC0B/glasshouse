@@ -184,6 +184,11 @@ function renderAudioVolume(d) {
       ? t('apps.remoteKeys.speakerBarOverlayDesc', 'With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse\'s own at the right edge. The TV\'s own volume bar is hidden for as long as the sound goes out over ARC.')
       : t('apps.remoteKeys.speakerBarDesc', 'With a receiver or soundbar on HDMI ARC, shows its volume in the TV\'s volume bar as it changes. The TV\'s own bar may keep showing an old level.'),
     toggle(title, !!d.speakerVolumeBar, 'saveAudioVolume({ speakerVolumeBar: this.dataset.on !== \'1\' }, this)'));
+    if (d.speakerVolumeBar && typeof d.adaptiveCecVolume === 'boolean') {
+      const slider = t('audio.adaptiveVolume', 'Adaptive volume slider (experimental)');
+      rows += row(slider, t('audio.adaptiveVolumeDesc', 'Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level.'),
+        toggle(slider, d.adaptiveCecVolume, 'saveAudioVolume({ adaptiveCecVolume: this.dataset.on !== \'1\' }, this)'));
+    }
   }
   const display = !!rows;
   // On every webOS version, also where Volume display is not.

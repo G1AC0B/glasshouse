@@ -339,6 +339,8 @@
  "apps.remoteKeys.barStyleNone": {"text": "Brak paska", "from": "No bar"},
  "apps.remoteKeys.brightnessSection": {"text": "Ustawienia przycisków jasności", "from": "Brightness key settings"},
  "apps.remoteKeys.screenshots": {"text": "Zrzuty ekranu", "from": "Screenshots"},
+ "audio.adaptiveVolume": {"text": "Adaptacyjny suwak głośności (eksperymentalny)", "from": "Adaptive volume slider (experimental)"},
+ "audio.adaptiveVolumeDesc": {"text": "Wysyła naciśnięcia przycisków głośności przez HDMI-CEC i sprawdza wynik. Głośność może przekroczyć wybrany poziom.", "from": "Sends HDMI-CEC volume keys and checks the result. The volume may go past the selected level."},
  "apps.remoteKeys.speakerBar": {"text": "Pokazuj głośność zestawu audio", "from": "Show the sound system's volume"},
  "apps.remoteKeys.speakerBarDesc": {"text": "Gdy amplituner lub soundbar jest podłączony przez HDMI ARC, jego głośność pojawia się na pasku głośności telewizora przy każdej zmianie. Własny pasek telewizora może dalej pokazywać stary poziom.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume in the TV's volume bar as it changes. The TV's own bar may keep showing an old level."},
  "apps.remoteKeys.speakerBarOverlayDesc": {"text": "Gdy amplituner lub soundbar jest podłączony przez HDMI ARC, pokazuje jego głośność przy każdej zmianie na własnym pasku Glasshouse przy prawej krawędzi ekranu. Pasek głośności telewizora jest ukryty, dopóki dźwięk jest przesyłany przez ARC.", "from": "With a receiver or soundbar on HDMI ARC, shows its volume as it changes, in a bar of Glasshouse's own at the right edge. The TV's own volume bar is hidden for as long as the sound goes out over ARC."},

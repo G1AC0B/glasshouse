@@ -568,6 +568,11 @@ html.nav-hidden body.nav-open{overflow:hidden}
   background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--w25) calc(10% - 1px) 10%)}
 /* The fill's edge, a line a hand can find at any level, 0 included. */
 .vol-fill{box-shadow:2px 0 0 var(--w100)}
+/* Both sliders stay interactive while the receiver moves, even at zero. */
+.vol-wrap[aria-busy=true],.hdr-vol[aria-busy=true]{border-color:var(--w70)}
+@media (prefers-reduced-motion:no-preference){
+  .vol-wrap[aria-busy=true],.hdr-vol[aria-busy=true]{animation:btnPulse 1.2s ease-in-out infinite}
+}
 .vol-wrap.muted .vol-fill{opacity:.35}
 .vol-wrap.dragging .vol-fill{transition:none}
 .vol-wrap input[type=range]{

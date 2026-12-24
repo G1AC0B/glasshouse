@@ -1,4 +1,5 @@
 /* The LG log and the Linux monitor supply the same CEC keys and audio reports.
+ * Estimates are for the bar only. The target controller needs actual replies.
  */
 'use strict';
 
@@ -122,7 +123,8 @@ function create(opts) {
     emit(shownLevel(), false);
   }
 
-  function receive(r) {
+  // An explicit reply supersedes any prediction still on screen.
+  function receive(r, confirmed) {
     if (r.step) {
       keySeen = true;
       // Only from a level reported first; the next report corrects any drift.
@@ -154,7 +156,7 @@ function create(opts) {
     // A one-level reply to a single key can disprove a learned double
     // step. Treating it as a late hold report would keep that step forever.
     var singleStep = presses === 1 && stepSize === 2 && r.level === reported + lastDir;
-    if (!singleStep && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
+    if (!singleStep && !confirmed && !r.muted && keys && lastShown >= 0 && (lastShown - r.level) * lastDir > 0) {
       // Behind the keys already shown: the bar does not go back. The keys it
       // has not answered yet are counted from it, to the level shown. Learn only at settle.
       heldReports++;
@@ -166,7 +168,7 @@ function create(opts) {
       return;
     }
     cancelStep();
-    if (!settleTimer && !r.muted) learn(r.level, reported, keys);
+    if (!settleTimer && !confirmed && !r.muted) learn(r.level, reported, keys);
     cancelSettle();
     reported = r.level;
     current = r.level;

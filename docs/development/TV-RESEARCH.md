@@ -5632,7 +5632,9 @@ Measured on 12 December 2026 on an OLED77C64LA with a Sonos Beam on eARC.
 
 On firmware 03.53.45 the C1 has no `/var/log/cecmessages` or EIM `getArcVolume` method. The 32-bit ARM helper could monitor `/dev/cec0` (`lg1k-cec`, AArch64 kernel 4.4.84) in `CEC_MODE_MONITOR` while EIM continued using the adapter.
 
-The soundbar sent `50 7A` with the level in the low seven bits and mute in bit 7. A single tap moved one level and the report followed about 920 ms later. Rapid taps could share a release and the soundbar skipped some intermediate levels. Switching from TV speakers to ARC produced no audio status report during a 20-second capture.
+Both devices reported CEC 1.4. On entering ARC, `Give Audio Status` (`05 71`) returned the volume and mute state (`50 7A`, bit 7 for mute) in about 650 ms without a key press. `Set Audio Volume Level` (`05 73`) left the volume unchanged.
+
+A single tap moved one level. Its report arrived about 920 ms later. Rapid taps could share a release (`05 45`), and the soundbar sometimes skipped intermediate levels. With one release after six, seven or eight Volume Down messages (`05 44 42`) at 200 ms intervals, the level fell by 8, 10 or 16 respectively. These measurements seed the slider’s initial estimates for decreases. The final report could arrive nearly 400 ms after release, so the slider checks the level again after a hold.
 
 ## A volume key without the CEC log (OLED55G19LA, webOS 6.5.3, Sonos Arc)
 

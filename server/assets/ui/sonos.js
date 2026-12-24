@@ -50,7 +50,9 @@ async function sonosRequest(action) {
     }
     const response = await fetch(api('/api/audio/sonos'), options);
     const result = await response.json();
+    const previousId = sonosData?.id;
     if (typeof result.writable === 'boolean') sonosData = result;
+    if (previousId !== undefined && previousId !== sonosData?.id) loadAudioVolume();
     sonosError = result.ok ? '' : sonosErrorText(result.reason);
     const input = q('audio-sonos-host');
     if (result.ok && (action?.action === 'forget' || action?.action === 'connect' || (!input.value && document.activeElement !== input))) {
