@@ -119,10 +119,12 @@ function keyPressed() {
 // The level as it is, not drawn. No answer, as from a network still starting, leaves it to the first key.
 function readFirst() {
   var target = targetFn();
-  if (!target || burst || shown) return;
+  if (!target || burst || writing || !last || !onLevel) return;
   var mine = ++gen;
   driver.volume(target, function (err, r) {
     if (mine !== gen || err || target !== targetFn() || !onLevel) return;
+    quietUntil = 0;
+    shown = '';
     reportedTarget = target;
     onLevel({ level: r.level, muted: r.muted, quiet: true });
   });
@@ -199,6 +201,7 @@ function stop() {
 }
 
 module.exports = {
+  readFirst: readFirst,
   canSetVolume: canSetVolume,
   setVolume: setVolume,
   init: init,

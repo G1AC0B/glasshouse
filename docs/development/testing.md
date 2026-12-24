@@ -175,8 +175,15 @@ receiver naming, escaping and the distinction between device detection,
 unknown live status and negotiated transport. It loads the web Audio
 script directly on Node 8.12 and later.
 
+`test-boseauth.js` simulates Azure and Bose to check delayed networking,
+renewal on startup, wake, before expiry and after days offline, rotation across restarts, concurrent reads, retry
+delays, rejected grants, redirects and replacement of a pairing. For a live
+read without installing the server, run [the Bose pairing test](../dashboard/audio.md#with-a-bose-smart-soundbar-experimental)
+without `--install`. It transfers only a refresh token and client metadata
+for authentication, so a successful read requires renewal on the TV.
+
 `test-bose.js` simulates the soundbar's TLS socket to check certificate
-pinning, split replies, rejected tokens, volume and mute, invalid levels
+pinning, TLS curve selection, split replies, rejected tokens, volume and mute, invalid levels
 and absolute writes only while following the soundbar. A CEC log appearing
 or a switch to the TV speaker blocks a stale slider command.
 

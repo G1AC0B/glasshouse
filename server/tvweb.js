@@ -809,7 +809,7 @@ function detectRemotes(cb) {
   });
 }
 var boseDriver = require('./lib/bose');
-var boseBar = boseDriver.load(__dirname + '/bose.json');
+var boseBar = CLI_MODE ? null : boseDriver.load(__dirname + '/bose.json', {ready: networkVolume.readFirst});
 
 function pairedSoundbar() {
   if (boseBar) return boseBar;
@@ -1539,6 +1539,7 @@ updater.init({
 var pictureOn = false;
 // Off since the picture was last on: a screen saver ending is not a wake.
 var pictureOffSince = true;
+var firstPicture = true;
 function pictureOnChanged(raw) {
   var state = (raw && typeof raw === 'object') ? (raw.raw || raw.state || raw) : raw;
   var mapped = power.mapState(state);
@@ -1547,6 +1548,10 @@ function pictureOnChanged(raw) {
   if (!mapped.screenOn && !saver) pictureOffSince = true;
   if (on && !pictureOn && pictureOffSince) {
     pictureOffSince = false;
+    // The first picture already has the session started at server launch.
+    var bar = pairedSoundbar();
+    if (!firstPicture && bar && typeof bar.onWake === 'function') bar.onWake();
+    firstPicture = false;
     updateAsk.onWake();
   }
   pictureOn = on;

@@ -6,14 +6,20 @@ var fs = require('fs');
 var util = require('./util');
 
 // Keep the control token out of config exports and the dashboard.
-function load(file) {
+function load(file, opts) {
   try {
     var stat = fs.lstatSync(file);
-    if (!stat.isFile() || (stat.mode & 63) || stat.size > 16384) return null;
+    if (!stat.isFile() || (stat.mode & 63) || stat.size > 32768) return null;
     var bar = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (bar && util.isPrivateIPv4(bar.host) && typeof bar.id === 'string' && /^[\w-]{1,128}$/.test(bar.id) &&
-        typeof bar.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(bar.sha256) &&
-        typeof bar.token === 'string' && bar.token.length && bar.token.length <= 12000) return bar;
+    if (!bar || !util.isPrivateIPv4(bar.host) || typeof bar.id !== 'string' || !/^[\w-]{1,128}$/.test(bar.id) ||
+        typeof bar.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(bar.sha256)) return null;
+    if (bar.token !== undefined && (typeof bar.token !== 'string' || bar.token.length > 12000)) return null;
+    if (!bar.azureRefreshToken) return bar.token ? bar : null;
+    if (typeof bar.azureRefreshToken !== 'string' || bar.azureRefreshToken.length > 16384 ||
+        typeof bar.apiKey !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(bar.apiKey)) return null;
+    var session = require('./boseauth').start(file, bar, opts);
+    return {host: bar.host, id: bar.id, sha256: bar.sha256,
+      accessToken: session.current, onWake: session.onWake};
   } catch (e) {}
   return null;
 }
@@ -33,6 +39,8 @@ function frame(payload, opcode) {
 // Bose Music's eco2 protocol, as documented by pybose. One request per
 // connection so a late reply cannot be mistaken for another key's level.
 function request(bar, value, done) {
+  var token = bar.accessToken ? bar.accessToken() : bar.token;
+  if (!token) return done('unavailable');
   var socket, ended = false, upgraded = false, pending = util.allocBuffer(0);
   var key = crypto.randomBytes(16).toString('base64');
   var accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -61,7 +69,7 @@ function request(bar, value, done) {
         !/^Sec-WebSocket-Protocol:[ \t]*eco2[ \t]*$/im.test(headers)) return fail();
     upgraded = true;
     var message = {header: {device: bar.id, method: value === null ? 'GET' : 'PUT',
-      msgtype: 'REQUEST', reqID: 1, resource: '/audio/volume', status: 200, token: bar.token, version: 1},
+      msgtype: 'REQUEST', reqID: 1, resource: '/audio/volume', status: 200, token: token, version: 1},
       body: value === null ? {} : {value: value}};
     socket.write(frame(util.toBuffer(JSON.stringify(message)), 1));
   }
@@ -102,7 +110,9 @@ function request(bar, value, done) {
   }
 
   try {
-    socket = tls.connect({host: bar.host, port: 8082, rejectUnauthorized: false}, connected);
+    var options = {host: bar.host, port: 8082, rejectUnauthorized: false};
+    if (util.tlsCurves) options.ecdhCurve = util.tlsCurves;
+    socket = tls.connect(options, connected);
     socket.on('error', fail);
     socket.on('close', fail);
     socket.on('data', receive);

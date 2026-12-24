@@ -1,0 +1,228 @@
+'use strict';
+
+var fs = require('fs');
+var crypto = require('crypto');
+var https = require('https');
+var querystring = require('querystring');
+var util = require('./util');
+
+// The two fixed endpoints and client metadata follow pybose's BoseAuth.
+// Only the identity provider receives the long-lived refresh token.
+var CLIENT_ID = 'e284648d-3009-47eb-8e74-670c5330ae54';
+var AZURE = 'myboseid.bose.com';
+var BOSE = 'id.api.bose.io';
+var EARLY = 15 * 60 * 1000;
+
+function expiry(token) {
+  // The unverified timestamp only schedules a refresh. The speaker authenticates the token.
+  try {
+    var payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    var exp = JSON.parse(util.toBuffer(payload, 'base64').toString('utf8')).exp;
+    if (typeof exp === 'number' && isFinite(exp) && exp > 0) return exp * 1000;
+  } catch (e) {}
+  return 0;
+}
+
+function post(host, path, body, headers, done) {
+  var req, ended = false;
+  var timer = setTimeout(function () { finish('timeout'); }, 10000);
+  function finish(error, result) {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    if (error && req) req.abort();
+    done(error, result);
+  }
+  function failed(err) {
+    var code = err && err.code;
+    finish(typeof code === 'string' && /^[A-Z0-9_]{1,60}$/.test(code) ? code : 'network');
+  }
+  headers['Content-Length'] = Buffer.byteLength(body);
+  headers['User-Agent'] = 'Bose/37362 CFNetwork/3860.200.71 Darwin/25.1.0';
+  var options = {hostname: host, servername: host, port: 443, path: path, method: 'POST',
+    headers: headers, rejectUnauthorized: true, agent: false};
+  if (util.tlsCurves) options.ecdhCurve = util.tlsCurves;
+  try {
+    req = https.request(options, function (res) {
+      // Never replay credentials on redirects, even to another Bose host.
+      var status = res.statusCode;
+      res.on('error', failed);
+      res.on('aborted', failed);
+      if (status !== 200 && status !== 201 && status !== 400) return finish('http');
+      var data = '';
+      res.setEncoding('utf8');
+      res.on('data', function (chunk) {
+        if (ended) return;
+        data += chunk;
+        if (data.length > 65536) finish('size');
+      });
+      res.on('end', function () {
+        var reply;
+        try { reply = JSON.parse(data); } catch (e) { return failed(); }
+        if (host === AZURE && reply && reply.error === 'invalid_grant') return finish('login');
+        if (status === 400 || !reply) return finish('http');
+        finish(null, reply);
+      });
+    });
+    req.on('error', failed);
+    req.end(body);
+  } catch (e) { failed(); }
+}
+
+function renew(refreshToken, done) {
+  post(AZURE, '/boseprodb2c.onmicrosoft.com/B2C_1A_MBI_SUSI/oauth2/v2.0/token',
+    querystring.stringify({client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: refreshToken}),
+    {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}, done);
+}
+
+function exchange(idToken, apiKey, done) {
+  post(BOSE, '/id-jwt-core/idps/aad/B2C_1A_MBI_SUSI/token',
+    JSON.stringify({client_id: CLIENT_ID, grant_type: 'id_token', id_token: idToken,
+      scope: 'openid email profile offline_access ' + CLIENT_ID}),
+    {'Content-Type': 'application/json', 'X-ApiKey': apiKey, 'X-Api-Version': '1',
+      'X-Software-Version': '1', 'X-Library-Version': '1'}, done);
+}
+
+function save(file, config) {
+  var tmp = file + '.' + crypto.randomBytes(8).toString('hex');
+  var fd = fs.openSync(tmp, 'wx', 384);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(config), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmp, file);
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (e) {}
+    }
+    util.unlinkQuiet(tmp);
+  }
+}
+
+// A read never waits for the cloud. The next key can use the renewed token,
+// but an absolute write must not run after the TV has switched outputs.
+function start(file, config, opts) {
+  opts = opts || {};
+  var now = opts.now || Date.now;
+  var schedule = opts.schedule || setTimeout;
+  var log = opts.log || function (message) { console.error(message); };
+  var address = opts.address || util.localAddress4;
+  var ready = opts.ready || function () {};
+  var expires = expiry(config.token);
+  var waking = true, waitingForNetwork = false, networkDelay = 1000;
+  var busy = false, blocked = false, timer, retryAt = 0, delay = 30000;
+  var dirty = false;
+  var savedRefresh = config.azureRefreshToken;
+
+  function arm(ms) {
+    clearTimeout(timer);
+    timer = schedule(check, Math.min(ms, 2147483647));
+    if (timer && timer.unref) timer.unref();
+  }
+
+  function retry(reason) {
+    busy = false;
+    if (reason === 'login') {
+      blocked = true;
+      return log('Bose: refresh token rejected. Sign in again.');
+    }
+    if (!retryAt) log('Bose: token renewal failed (' + reason + '), will retry.');
+    retryAt = now() + delay;
+    arm(delay);
+    delay = Math.min(delay * 2, 15 * 60 * 1000);
+  }
+
+  function persist() {
+    dirty = true;
+    try {
+      // A pairing replaced or removed during a request takes precedence.
+      var stat = fs.lstatSync(file);
+      if (!stat.isFile() || (stat.mode & 63) || stat.size > 32768 ||
+          JSON.parse(fs.readFileSync(file, 'utf8')).azureRefreshToken !== savedRefresh) {
+        blocked = true;
+        return false;
+      }
+      save(file, config);
+      savedRefresh = config.azureRefreshToken;
+    } catch (e) {
+      if (e.code === 'ENOENT') blocked = true;
+      else retry('storage');
+      return false;
+    }
+    dirty = false;
+    return true;
+  }
+
+  function receivedAccess(err, reply) {
+    if (err) return retry(err);
+    var token = reply.access_token;
+    var until = expiry(token);
+    if (typeof token !== 'string' || token.length > 12000 || until <= now() + EARLY) return retry('access');
+    config.token = token;
+    expires = until;
+    waking = false;
+    if (!persist()) return;
+    busy = false;
+    retryAt = 0;
+    delay = 30000;
+    arm(expires - now() - EARLY);
+    ready();
+  }
+
+  function receivedIdentity(err, reply) {
+    if (err) return retry(err);
+    // A restart or a failed second request must not lose the rotated token.
+    if (typeof reply.refresh_token === 'string' && reply.refresh_token.length) {
+      if (reply.refresh_token.length > 16384) return retry('refresh');
+      config.azureRefreshToken = reply.refresh_token;
+      if (!persist()) return;
+    }
+    if (typeof reply.id_token !== 'string' || !reply.id_token) return retry('identity');
+    exchange(reply.id_token, config.apiKey, receivedAccess);
+  }
+
+  function check() {
+    if (blocked || busy) return;
+    var wait = retryAt - now();
+    if (wait > 0) return arm(wait);
+    if (dirty && !persist()) return;
+    wait = expires - now() - EARLY;
+    if (!waking && wait > 0) return arm(wait);
+    // DHCP can finish well after the server starts. A local address is enough
+    // for the speaker even if DNS or the Internet is still unavailable.
+    var ip = address();
+    if (!ip || /^(0\.|169\.254\.)/.test(ip)) {
+      waitingForNetwork = true;
+      arm(networkDelay);
+      networkDelay = Math.min(networkDelay * 2, 10000);
+      return;
+    }
+    busy = true;
+    var useCached = waitingForNetwork && expires > now();
+    waitingForNetwork = false;
+    if (useCached) ready();
+    networkDelay = 1000;
+    renew(config.azureRefreshToken, receivedIdentity);
+  }
+
+  function onWake() {
+    if (busy || blocked) return;
+    waking = true;
+    waitingForNetwork = true;
+    retryAt = 0;
+    delay = 30000;
+    networkDelay = 1000;
+    check();
+  }
+
+  function current() {
+    if (!waitingForNetwork && expires - now() <= EARLY && now() >= retryAt) check();
+    return !waitingForNetwork && expires > now() ? config.token : null;
+  }
+
+  check();
+  return {current: current, onWake: onWake};
+}
+
+exports.start = start;

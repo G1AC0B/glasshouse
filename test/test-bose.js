@@ -17,6 +17,7 @@ var socket, connect, sent, requests = [], status = 200, level = 21, muted = true
 tls.connect = function (options, connected) {
   assert.strictEqual(options.port, 8082);
   assert.strictEqual(options.host, target.host);
+  assert.strictEqual(options.ecdhCurve, util.tlsCurves || undefined);
   connect = connected;
   sent = false;
   socket = new EventEmitter();
@@ -57,10 +58,13 @@ tls.connect = function (options, connected) {
 var failed = 0;
 function rejected(err) { assert(err); failed++; }
 var pin = target.sha256;
+var originalCurves = util.tlsCurves;
+util.tlsCurves = 'prime256v1:secp384r1:secp521r1';
 target.sha256 = 'wrong';
 bose.volume(target, rejected);
 connect();
 assert(!sent);
+util.tlsCurves = originalCurves;
 target.sha256 = pin;
 status = 401;
 bose.volume(target, rejected);
@@ -86,7 +90,11 @@ speakerBar.refresh();
 output({settings: {soundOutput: 'external_arc'}});
 assert.strictEqual(speakerBar.state(), null);
 level = 21;
+target.accessToken = function () { return null; };
 audio({volumeStatus: {volume: 60, soundOutput: 'external_arc'}});
+assert.strictEqual(speakerBar.state(), null);
+target.accessToken = function () { return target.token; };
+volume.readFirst();
 connect();
 assert.deepEqual(speakerBar.state(), {level: 21, muted: true, control: 'level'});
 speakerBar.setVolume(16, function (r) { written = r.ok; });
@@ -103,6 +111,9 @@ log = true;
 refusesWrite();
 log = false;
 output({settings: {soundOutput: 'tv_speaker'}});
+connect = null;
+volume.readFirst();
+assert.strictEqual(connect, null);
 assert.strictEqual(speakerBar.state(), null);
 refusesWrite();
 speakerBar.stop();

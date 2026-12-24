@@ -79,26 +79,36 @@ On a TV without a CEC log, Glasshouse can ask a Bose Music soundbar for its
 volume and mute state over the local network. This is intended for the
 Soundbar 700. SoundTouch uses a different protocol.
 
-1. On a computer, use [pybose](https://github.com/cavefire/pybose#quick-start)
-   to discover the soundbar's private IPv4 address and GUID and obtain the
-   Bose control `access_token`. Sign-in needs the Bose cloud. Keep the token private.
-2. Verify the soundbar's address and certificate on a trusted network. To see
-   its fingerprint, run `openssl s_client -connect 192.168.1.7:8082 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`
-   with the soundbar's address. Copy the 64 hex digits without colons.
-3. Over SSH, create `/var/lib/tvweb/bose.json` with permissions `600` and
-   replace the example values below. Restart Glasshouse and switch on
-   **Show the sound system's volume** under Audio.
+On a computer with SSH key access to the TV, install
+[pybose](https://github.com/cavefire/pybose#quick-start) (tested with
+2026.12.6). Use its discovery example to find the speaker's IP and GUID.
+Verify the speaker on a trusted network and get its certificate fingerprint.
+Replace the addresses below with the TV and speaker addresses.
 
-```json
-{"host":"192.168.1.7","id":"DEVICE-GUID","sha256":"CERTIFICATE-FINGERPRINT","token":"CONTROL-ACCESS-TOKEN"}
+```sh
+openssl s_client -connect 192.168.1.7:8082 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+python3 scripts/bose-pair.py 192.168.1.5 192.168.1.7 FINGERPRINT
 ```
 
-Bose takes precedence over a paired Sonos. While ARC is active, Glasshouse
-reads the level at startup and after volume or mute keys. Once a reading
-arrives, the web dashboard slider sets the soundbar's volume directly.
-The step buttons and mute still use the TV. If the bar stops answering,
-use those buttons. Replace the token when it expires and restart Glasshouse.
-To disconnect, delete the file and restart Glasshouse.
+Use the hex digits after the equals sign. Sign in at the prompts. The test
+sends an Azure refresh token to the TV over SSH. The TV obtains a Bose control
+token, verifies the speaker certificate and reads the volume once. The test
+uses a temporary directory and leaves the running server alone.
+
+After deploying this version, run the same command with `--install` to replace
+the pairing and restart Glasshouse after a successful read. Turn on
+**Show the sound system's volume** under Audio. Bose takes precedence over
+Sonos. The slider sets the soundbar's volume directly after the first reading.
+The step buttons and mute still use the TV.
+
+At startup and on wake the TV waits for a local IPv4 address, then renews
+the token over the Internet. On ARC it reads volume and mute silently when
+the token is ready. Longer sessions renew 15 minutes before expiry.
+Without Internet the saved control token works until it expires.
+Use the TV buttons until renewal succeeds. If the log says the refresh token
+was rejected, pair again. Older pairings with only a control token still
+work until it expires. To disconnect, delete `/var/lib/tvweb/bose.json` and
+restart Glasshouse.
 
 #### With a Sonos soundbar
 

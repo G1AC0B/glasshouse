@@ -463,7 +463,11 @@ Color assignments are kept with the other keys in `/var/lib/tvweb/remotekeys.jso
 ### Bose Smart Soundbars
 
 An optional owner-only `/var/lib/tvweb/bose.json` holds the private IPv4
-address, device ID, certificate fingerprint and control token. While following
+address, device ID, certificate fingerprint and control token. Pairing with
+`scripts/bose-pair.py --install` also stores the Azure refresh token and Bose
+client API key. The server contacts `myboseid.bose.com` and `id.api.bose.io`
+over HTTPS for renewal, saving each rotated token before the second request.
+The password stays on the computer. Treat this file as a secret. While following
 ARC without a CEC log, Glasshouse reads volume and mute over TLS on port 8082
 and sends absolute volume changes from the web dashboard. Delete the file
 and restart Glasshouse to stop using it.
