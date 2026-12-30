@@ -312,6 +312,7 @@ step('a speaker level is written to configd one at a time, only the latest waiti
   answers[3]({ returnValue: true });
   levelBar.setSpeakerVolume(21, null, false, true);
   assert.deepEqual([writes[4].level, writes[4].at], [21, 0], 'one for the next key is written as long ago, so it is not drawn');
+  assert.ok(writes[4].quietAt > 0, 'a quiet read carries its own timestamp');
   answers[4]({ returnValue: true });
   levelBar.setSpeakerVolume(22);
   assert.ok(writes[5].at > 0, 'and the next is drawn');
@@ -320,7 +321,7 @@ step('a speaker level is written to configd one at a time, only the latest waiti
   levelBar.setSpeakerVolume(10, function (r) { assert.strictEqual(r.ok, false, 'no luna, no write'); done(); });
 });
 
-step('switched on, the filter draws a speaker level written just now, keeps an old one without drawing it, and makes the bar with no Brightness key set', function (done) {
+step('the filter ignores a persisted speaker level at boot and accepts a fresh quiet read before the first key', function (done) {
   var shown = [], made = 0, subscribed = [];
   var volumeBar = { restartClosingTimer: function () {}, closeView: function () {} };
   var volumeView = { children: [volumeBar] };
@@ -339,11 +340,22 @@ step('switched on, the filter draws a speaker level written just now, keeps an o
   vm.runInContext(levelBar.filterShow('com.example.bar') + '\nvar value = { speakerBar: true };\n' + levelBar.filterConfig() + '\nfunction init() {\n' + levelBar.filterInit() + '\n}\ninit();', sandbox);
   assert.deepEqual(subscribed, [[key], [levelBar.HDR_KEY]], 'init subscribes to the speaker level, and to HDR for dimming');
   assert.strictEqual(made, 0, 'nothing made before a level arrives');
-  sandbox.p = payload(30, Date.now() - levelBar.SPEAKER_FRESH_MS - 1000);
+  var old = Date.now() - levelBar.SPEAKER_FRESH_MS - 1000;
+  [payload(20, old), payload(20, Date.now() + 60000), payload(20, 0)].forEach(function (p) {
+    sandbox.p = p;
+    vm.runInContext('glasshouseSpeakerChanged(p);', sandbox);
+    assert.strictEqual(vm.runInContext('glasshouseSpeakerLevel', sandbox), -1, 'leave LG in charge at boot');
+  });
+  assert.strictEqual(made, 0);
+  sandbox.p = JSON.parse(payload(20, 0));
+  sandbox.p.configs[key].quietAt = old;
   vm.runInContext('glasshouseSpeakerChanged(p);', sandbox);
-  assert.strictEqual(made, 1, 'the bar is made for a speaker level');
-  assert.deepEqual(shown, [], 'an old level is kept, not drawn');
-  assert.strictEqual(vm.runInContext('glasshouseOsdBar.speakerLevel', sandbox), 30);
+  assert.strictEqual(made, 0, 'a persisted quiet read is stale too');
+  sandbox.p.configs[key].quietAt = Date.now();
+  vm.runInContext('glasshouseSpeakerChanged(p);', sandbox);
+  assert.strictEqual(made, 1);
+  assert.deepEqual(shown, [], 'a new quiet read waits for a key');
+  assert.strictEqual(vm.runInContext('glasshouseOsdBar.speakerLevel', sandbox), 20);
   assert.strictEqual(vm.runInContext('glasshouseOsdBar.volumeBar', sandbox), volumeBar, 'told LG\'s volume bar, whose exterior says the sound goes out over ARC');
   sandbox.p = payload(28, Date.now());
   vm.runInContext('glasshouseSpeakerChanged(p);', sandbox);

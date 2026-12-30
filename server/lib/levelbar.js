@@ -44,7 +44,7 @@ var HDR_POLL_MS = 1000;
 var HDR_DIM = 0.6;
 // The configd value the server writes an external speaker's level to, { level, at }, for the filter to draw.
 var SPEAKER_KEY = 'glasshouse.speakerVolume';
-// configd keeps the value across restarts: one written longer ago than this is kept as the speaker's level, not drawn.
+// configd keeps the value across restarts: an old reading must not take over LG's bar at boot.
 var SPEAKER_FRESH_MS = 4000;
 var BACKLIGHT_IDLE_MS = 30000;
 var STYLE_CACHE_MS = 2000;
@@ -63,7 +63,7 @@ var hdrWritten = null;
 var hdrWriting = false;
 var idleTimer = null;
 var styleCache = { value: 'lg', at: 0 };
-/** @type {{level: number, at: number, muted?: boolean} | null} */
+/** @type {{level: number, at: number, quietAt?: number, muted?: boolean} | null} */
 var speakerNext = null;      // the level waiting to be written, null: none
 var speakerQuiet = false;    // that level is for the next key, not to be drawn now
 var speakerWriting = false;
@@ -186,7 +186,7 @@ function setSpeakerVolume(value, cb, muted, quiet) {
   cb = cb || function () {};
   var n = Math.round(parseFloat(value));
   if (!lunaFn || !isFinite(n)) return cb({ ok: false });
-  /** @type {{level: number, at: number, muted?: boolean}} */
+  /** @type {{level: number, at: number, quietAt?: number, muted?: boolean}} */
   var next = { level: n < 0 ? -1 : Math.min(100, n), at: 0 };
   if (muted === true && n >= 0) next.muted = true;
   speakerQuiet = quiet === true;
@@ -198,8 +198,9 @@ function setSpeakerVolume(value, cb, muted, quiet) {
 function writeSpeaker() {
   if (speakerNext === null) { speakerWriting = false; return; }
   var configs = {};
-  // Time 0 is long ago, so the filter keeps the level without drawing it.
-  speakerNext.at = speakerQuiet ? 0 : Date.now();
+  // Keep at=0 for quiet reads so an older installed filter will not flash the bar.
+  if (speakerQuiet) speakerNext.quietAt = Date.now();
+  else speakerNext.at = Date.now();
   configs[SPEAKER_KEY] = speakerNext;
   speakerNext = null;
   speakerWriting = true;
@@ -1043,6 +1044,10 @@ function filterShow(inputBarId) {
     '        var r = typeof payload === "string" ? JSON.parse(payload) : payload;',
     '        var v = r && r.configs && r.configs[' + JSON.stringify(SPEAKER_KEY) + '];',
     '        if (!v || typeof v.level !== "number") return;',
+    // Check on receipt, not on every key: the volume can stay unchanged for hours.
+    '        var at = v.at === 0 ? v.quietAt : v.at;',
+    '        var age = Date.now() - at;',
+    '        if (v.level >= 0 && !(typeof at === "number" && age >= 0 && age < ' + SPEAKER_FRESH_MS + ')) return;',
     '        glasshouseSpeakerLast = v;',
     '        glasshouseSpeakerApply(v);',
     '    } catch (e) {',

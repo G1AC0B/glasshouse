@@ -173,6 +173,12 @@ setTimeout(function () {
   paired = true;
   bar.refresh();
   assert(sonos.active && !lg.active, 'a Sonos that answers goes before the log');
+  bar.powerChanged('Active');
+  sonos.report({level: 20, quiet: true});
+  assert.strictEqual(bar.level(), 20);
+  bar.powerChanged('Active Standby');
+  bar.powerChanged('Active');
+  assert.strictEqual(bar.level(), null, 'wait for a new network reading after standby');
   quiet = true;
   bar.refresh();
   assert(lg.active && !sonos.active, 'the log while it does not');

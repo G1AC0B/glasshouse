@@ -256,7 +256,10 @@ function powerChanged(raw) {
   if (powered === on) return;
   powered = on;
   watchNetworkKeys();
-  if (!running || !arc || !device || source !== device) return;
+  if (!running || !arc) return;
+  // The compositor can survive standby. Leave LG in charge until the wake read.
+  if (!on && source === networkVolumeLib && lastLevel >= 0) clearLevel();
+  if (!device || source !== device) return;
   if (on) return followSource();
   device.stop();
   clearLevel();
